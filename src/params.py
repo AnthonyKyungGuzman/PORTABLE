@@ -2,13 +2,13 @@ import yaml
 
 
 def get_cfgs(args):
-    train_cfg = get_train_cfg()
     env_cfg = get_env_cfg(args)
-    return env_cfg, train_cfg
-
+    rl_cfg = get_rl_cfg()
+    return env_cfg, rl_cfg
 
 def get_env_cfg(args):
-    with open("configs/env.yaml", "r") as file:
+    paramsFile ="configs/"+args.params
+    with open(paramsFile, "r") as file:
         env_params = yaml.safe_load(file)
     env_params['sim']['logging_level'] =  env_params['sim']['logging_level']  if args.log_level == -1 else args.log_level
     env_params['sim']['logging_level'] = 'INFO' if env_params['sim']['logging_level'] == 'None' else env_params['sim']['logging_level']
@@ -17,6 +17,7 @@ def get_env_cfg(args):
 
     return env_params
 
-def get_train_cfg():
-    train_cfg = None
-    return train_cfg
+def get_rl_cfg():
+    rl_cfg = None
+    return rl_cfg
+
