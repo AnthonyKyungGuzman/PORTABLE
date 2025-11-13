@@ -1,16 +1,9 @@
 import pickle
-import datetime
-import shutil
-import os
 import genesis as gs
 from env.env import ClothTransportEnv
 from params import get_cfgs
-from utils import setup_logger
 
 from tqdm import tqdm
-
-
-
 
 
 
@@ -36,8 +29,9 @@ def train(args, logger):
     logger.info(f"Training \U0001F3CB : Env entities info {env.get_env_entities_info()}")
    
     env.start_recording()
-    
-    for i in tqdm(range(350)):
+    # logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
+
+    for i in tqdm(range(1000)):
         env.step()
 
     env.stop_recording()

@@ -1,11 +1,7 @@
 from env.env import ClothTransportEnv
 import genesis as gs
 import pickle
-import os
-import datetime
 from params import get_cfgs
-from utils import setup_logger
-
 from tqdm import tqdm
 
 
@@ -23,7 +19,8 @@ def eval(args, logger):
 
     logger.info(f"Eval \U0001F575 : Creating env ... ")
     env = ClothTransportEnv(env_cfg=env_cfg,
-                            show_viewer=env_cfg['sim']['show_viewer'])
+                            show_viewer=env_cfg['sim']['show_viewer'],
+                            eval_mode=True)
     logger.info(f"Eval \U0001F575 : Env created \U00002705 ")
 
     env.start_recording()
