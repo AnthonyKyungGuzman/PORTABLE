@@ -22,6 +22,10 @@ class ClothTransportEnv:
         self.num_envs = self.rl_cfg['n_env']
         self.num_states = self.rl_cfg['n_states']
         self.num_actions = self.rl_cfg['n_actions']
+
+        self.rl_cfg['n_agents'] = 1 #TODO: REMOVE AFTER DEBUGGING
+
+
         self.max_num_agents = self.rl_cfg['n_agents'] #maximum number of agents in one simulation
         self.device = gs.device
         self.rendered_env_num = min(5, self.num_envs)
@@ -56,7 +60,7 @@ class ClothTransportEnv:
           
 
         # build scene
-        self.scene.build(n_envs=self.num_envs,env_spacing=(5,5))
+        self.scene.build(n_envs=self.num_envs,env_spacing=(5,5)) #compile_kernels=True
         # self._get_cloth_closest_particle_to_robot_sphere() #TODO: do this for n environments
         
    
@@ -151,41 +155,26 @@ class ClothTransportEnv:
         else:
             self.target = None
 
-        self.cloth_info = {}
-        
-        self.cloth_info['dim'] = torch.tensor([0.5, 0.5], device=gs.device, dtype=gs.tc_float) #x,y TODO: get this dimension in an automated manner
-        self.cloth_info['scale'] = float(self.entities_cfg['cloth']['scale'][0] + (self.entities_cfg['cloth']['scale'][1] - self.entities_cfg['cloth']['scale'][0]) * torch.rand(self.entities_cfg['cloth']['n_cloths']))
-        self.cloth_info['rho'] = float(self.entities_cfg['cloth']['rho'] * torch.rand(self.entities_cfg['cloth']['n_cloths']))
-        self.cloth_info['scaled_dim'] = self.cloth_info['dim']*self.cloth_info['scale']
-        
-        self.cloth_entity = self.scene.add_entity(material=gs.materials.PBD.Cloth(rho=self.cloth_info['rho']),
-                                                    morph=gs.morphs.Mesh(
-                                                        file='meshes/cloth.obj',
-                                                        scale=self.cloth_info['scale'],
-                                                        pos=(0, 0, 1.2675), 
-                                                        euler=(0.0, 0, 0.0),
-                                                    ),
-                                                    surface=gs.surfaces.Default(
-                                                            color=(0.1725, 0.3725, 0.2039, 1.0),
-                                                            vis_mode='visual',
-                                                            )
-                                                    )
-
+        self._add_cloth(display=False)
         self._add_tracers()
         
         
 
     def _add_tracers(self): #TODO: make it so it automatically set 4 robots in the corners and the rest according to the distance between robots
+        self.tracer_info = {}
+
         tracer_z_starting_value = 0.15
         self.tracers = []
-        self.rl_cfg['n_agents'] = self.rl_cfg['n_agents'] if self.rl_cfg['n_agents'] >= 4 else 4
+        # self.rl_cfg['n_agents'] = self.rl_cfg['n_agents'] if self.rl_cfg['n_agents'] >= 4 else 4
+
+        self.tracer_info["num"] = self.rl_cfg['n_agents']
 
         tracers_pos = torch.zeros((self.rl_cfg['n_agents'], 3), device=gs.device, dtype=gs.tc_float) 
         self.cloth_info['scaled_dim'] 
         tracers_pos[0,:] = torch.cat((self.cloth_info['scaled_dim'] / 2, torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
-        tracers_pos[1,:] = torch.cat((-self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
-        tracers_pos[2,:] = torch.cat((-self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, -self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
-        tracers_pos[3,:] = torch.cat((self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, -self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
+        # tracers_pos[1,:] = torch.cat((-self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
+        # tracers_pos[2,:] = torch.cat((-self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, -self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
+        # tracers_pos[3,:] = torch.cat((self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, -self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
 
         self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
                                                                     links_to_keep=['sphere_sheet_holder_link'],
@@ -195,29 +184,29 @@ class ClothTransportEnv:
                                                             decimate_aggressiveness=2,)
                                             ))
         
-        self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
-                                                            links_to_keep=['sphere_sheet_holder_link'],
-                                                            pos   = tracers_pos[1,:].cpu(),
-                                                            euler = (0, 0, 0),
-                                                            decompose_robot_error_threshold=0.4,
-                                                            decimate_aggressiveness=2,)
-                                            ))
+        # self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
+        #                                                     links_to_keep=['sphere_sheet_holder_link'],
+        #                                                     pos   = tracers_pos[1,:].cpu(),
+        #                                                     euler = (0, 0, 0),
+        #                                                     decompose_robot_error_threshold=0.4,
+        #                                                     decimate_aggressiveness=2,)
+        #                                     ))
         
-        self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
-                                                                 links_to_keep=['sphere_sheet_holder_link'],
-                                                            pos   = tracers_pos[2,:].cpu(),
-                                                            euler = (0, 0, 0),
-                                                            decompose_robot_error_threshold=0.4,
-                                                            decimate_aggressiveness=2,)
-                                            ))
+        # self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
+        #                                                          links_to_keep=['sphere_sheet_holder_link'],
+        #                                                     pos   = tracers_pos[2,:].cpu(),
+        #                                                     euler = (0, 0, 0),
+        #                                                     decompose_robot_error_threshold=0.4,
+        #                                                     decimate_aggressiveness=2,)
+        #                                     ))
         
-        self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
-                                                                 links_to_keep=['sphere_sheet_holder_link'],
-                                                            pos   = tracers_pos[3,:].cpu(),
-                                                            euler = (0, 0, 0),
-                                                            decompose_robot_error_threshold=0.4,
-                                                            decimate_aggressiveness=2,)
-                                            ))
+        # self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
+        #                                                          links_to_keep=['sphere_sheet_holder_link'],
+        #                                                     pos   = tracers_pos[3,:].cpu(),
+        #                                                     euler = (0, 0, 0),
+        #                                                     decompose_robot_error_threshold=0.4,
+        #                                                     decimate_aggressiveness=2,)
+        #                                     ))
         
         # self.tracer_jnt_names = ['left_wheel',  'right_wheel', 'fl_castor_wheel', 'fr_castor_wheel', 'rr_castor_wheel', 'rl_castor_wheel', 'fl_wheel', 'fr_wheel', 'rr_wheel', 'rl_wheel']
         
@@ -247,8 +236,34 @@ class ClothTransportEnv:
             sphere_link_id = self.tracers[agent].get_link('sphere_sheet_holder_link')
             pos=self.tracers[agent].get_links_pos(links_idx_local=sphere_link_id.idx_local)
             self.cloth_info['closest_particle_idx'].append(self.cloth_entity.find_closest_particle(pos.cpu().squeeze().squeeze().tolist()))
-            
 
+
+    def _add_cloth(self, display=True):
+        self.cloth_info = {}
+        
+        self.cloth_info['dim'] = torch.tensor([0.5, 0.5], device=gs.device, dtype=gs.tc_float) #x,y TODO: get this dimension in an automated manner
+        self.cloth_info['scale'] = float(self.entities_cfg['cloth']['scale'][0] + (self.entities_cfg['cloth']['scale'][1] - self.entities_cfg['cloth']['scale'][0]) * torch.rand(self.entities_cfg['cloth']['n_cloths']))
+        self.cloth_info['rho'] = float(self.entities_cfg['cloth']['rho'] * torch.rand(self.entities_cfg['cloth']['n_cloths']))
+        self.cloth_info['scaled_dim'] = self.cloth_info['dim']*self.cloth_info['scale']
+        
+        if display:
+            self.cloth_entity = self.scene.add_entity(material=gs.materials.PBD.Cloth(rho=self.cloth_info['rho']),
+                                                        morph=gs.morphs.Mesh(
+                                                            file='meshes/cloth.obj',
+                                                            scale=self.cloth_info['scale'],
+                                                            pos=(0, 0, 1.2675), 
+                                                            euler=(0.0, 0, 0.0),
+                                                        ),
+                                                        surface=gs.surfaces.Default(
+                                                                color=(0.1725, 0.3725, 0.2039, 1.0),
+                                                                vis_mode='visual',
+                                                                )
+                                                        )
+    def get_env_entities_info(self):
+        self.entities_info = {}
+        self.entities_info["cloth"] = self.cloth_info
+        self.entities_info["tracer"] = self.tracer_info
+        return self.entities_info
 
     # def _fix_cloth_to_tracers(self):
     #     cloth_1.fix_particle(cloth_1.find_closest_particle((-1, -1, 1.0)), 0)
@@ -318,3 +333,70 @@ class ClothTransportEnv:
 #                                 ]
         
 #         self.rover_dofs_idx = [self.rover.get_joint(name).dof_idx_local for name in self.rover_jnt_names]
+
+
+
+
+'''
+    def _add_tracers(self): #TODO: make it so it automatically set 4 robots in the corners and the rest according to the distance between robots
+        self.tracer_info = {}
+
+        tracer_z_starting_value = 0.15
+        self.tracers = []
+        self.rl_cfg['n_agents'] = self.rl_cfg['n_agents'] if self.rl_cfg['n_agents'] >= 4 else 4
+
+        self.tracer_info["num"] = self.rl_cfg['n_agents']
+
+        tracers_pos = torch.zeros((self.rl_cfg['n_agents'], 3), device=gs.device, dtype=gs.tc_float) 
+        self.cloth_info['scaled_dim'] 
+        tracers_pos[0,:] = torch.cat((self.cloth_info['scaled_dim'] / 2, torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
+        tracers_pos[1,:] = torch.cat((-self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
+        tracers_pos[2,:] = torch.cat((-self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, -self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
+        tracers_pos[3,:] = torch.cat((self.cloth_info['scaled_dim'][0].unsqueeze(dim=-1)/2, -self.cloth_info['scaled_dim'][1].unsqueeze(dim=-1)/2,torch.tensor([tracer_z_starting_value], device=gs.device, dtype=gs.tc_float)))
+
+        self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
+                                                                    links_to_keep=['sphere_sheet_holder_link'],
+                                                            pos   = tracers_pos[0,:].cpu(),
+                                                            euler = (0, 0, 0),
+                                                            decompose_robot_error_threshold=0.4,
+                                                            decimate_aggressiveness=2,)
+                                            ))
+        
+        self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
+                                                            links_to_keep=['sphere_sheet_holder_link'],
+                                                            pos   = tracers_pos[1,:].cpu(),
+                                                            euler = (0, 0, 0),
+                                                            decompose_robot_error_threshold=0.4,
+                                                            decimate_aggressiveness=2,)
+                                            ))
+        
+        self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
+                                                                 links_to_keep=['sphere_sheet_holder_link'],
+                                                            pos   = tracers_pos[2,:].cpu(),
+                                                            euler = (0, 0, 0),
+                                                            decompose_robot_error_threshold=0.4,
+                                                            decimate_aggressiveness=2,)
+                                            ))
+        
+        self.tracers.append(self.scene.add_entity(gs.morphs.URDF(file="env/urdf/tracer/tracer_w0_dae_4_wheels.urdf",
+                                                                 links_to_keep=['sphere_sheet_holder_link'],
+                                                            pos   = tracers_pos[3,:].cpu(),
+                                                            euler = (0, 0, 0),
+                                                            decompose_robot_error_threshold=0.4,
+                                                            decimate_aggressiveness=2,)
+                                            ))
+        
+        # self.tracer_jnt_names = ['left_wheel',  'right_wheel', 'fl_castor_wheel', 'fr_castor_wheel', 'rr_castor_wheel', 'rl_castor_wheel', 'fl_wheel', 'fr_wheel', 'rr_wheel', 'rl_wheel']
+        
+        self.tracer_jnt_names = ['fl_wheel',
+                                'fr_wheel',
+                                'rr_wheel',
+                                'rl_wheel'
+                                ]
+
+        self.tracers_dofs_idx = []
+        for agent in range(self.rl_cfg['n_agents']):
+            self.tracers_dofs_idx.append([self.tracers[agent].get_joint(name).dof_idx_local for name in self.tracer_jnt_names])
+    
+
+'''

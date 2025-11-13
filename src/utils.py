@@ -2,6 +2,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 from datetime import datetime
+import shutil
 
 
 
@@ -30,7 +31,7 @@ def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, 
     console_handler = logging.StreamHandler()
     
     # Common formatter
-    formatter = logging.Formatter("%(asctime)s | %(levelname)-8s | %(name)s | %(message)s")
+    formatter = logging.Formatter("[%(asctime)s | %(levelname)-4s | %(name)s ] %(message)s")
     file_handler.setFormatter(formatter)
     console_handler.setFormatter(formatter)
     
@@ -44,3 +45,32 @@ def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, 
         logger.addHandler(console_handler)
     
     return logger
+
+
+def getLogger(args):
+    logFileName = getFileName(args)
+    logger = setup_logger(args.exp_name, logFileName, max_bytes=500_000_000, backup_count=10)
+    return logger
+
+def getFileName(args):
+    log_dir = ""
+    if args.pickle_file != "none":
+        # mode_str = "/eval" if args.eval else "/train"
+        log_dir = "logs/" + args.pickle_file
+        # logFileName = "logs/" + args.pickle_file + mode_str + f"_{datetime.datetime.now().strftime('%Y_%m_%d_%H%M%S')}.log"
+    else:
+        if args.eval:
+            log_dirs = [os.path.join("logs", d) for d in os.listdir("logs") if os.path.isdir(os.path.join("logs", d))]
+            log_dir = max(log_dirs, key=os.path.getmtime) #get latest log dir
+        else:
+            log_dir = f"logs/{args.exp_name}-{datetime.now().strftime('%Y_%m_%d_%H%M%S')}"
+            if os.path.exists(log_dir):
+                shutil.rmtree(log_dir)
+            os.makedirs(log_dir, exist_ok=True)
+
+    args.log_dir = log_dir
+
+    mode_str = "/eval" if args.eval else "/train"
+    logFileName = log_dir + mode_str+ f"_{datetime.now().strftime('%Y_%m_%d_%H%M%S')}.log"
+
+    return logFileName

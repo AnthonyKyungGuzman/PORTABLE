@@ -1,12 +1,7 @@
 import argparse
-import genesis as gs
 from eval import eval
 from train import train
-
-
-
-
-
+from utils import getLogger
 
 
 def main():
@@ -19,10 +14,12 @@ def main():
     parser.add_argument("-pick", "--pickle_file",type=str, default="none")
     args = parser.parse_args()
 
+    logger = getLogger(args)
+
     if args.eval:
-        eval(args)
+        eval(args, logger)
     else:
-        train(args)
+        train(args, logger)
         
 
     
