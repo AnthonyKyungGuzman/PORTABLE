@@ -27,7 +27,6 @@ class ClothTransportEnv:
         self.num_states = self.rl_cfg['n_states']
         self.num_actions = self.rl_cfg['n_actions']
 
-        self.max_num_agents = self.rl_cfg['n_agents'] #maximum number of agents in one simulation
         self.device = gs.device
         self.rendered_env_num = min(5, self.num_envs)
 
@@ -62,13 +61,6 @@ class ClothTransportEnv:
         self._add_scene_entities()
         self._add_camera()
         self.scene.build(n_envs=self.num_envs)
-
-
-
-        # 
-
-        # self._add_scene_entities()
-        # 
         
         # # self._fix_cloth_to_tracers()
           
@@ -100,8 +92,13 @@ class ClothTransportEnv:
 
         # self.i = -1
         # self.max = False
+        
+        self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
+
         load_env_time = 1/self.dt
         for i in range(int(load_env_time)):
+            for agent_idx in range(self.tracer_mngr.info["num_tracers"]):
+                self.cloth.update_position(self.tracer_mngr.tracers[agent_idx].agent, agent_idx)
             if self.target is not None:
                 self.target.set_pos(self.commands, zero_velocity=True)
             self.scene.step()
@@ -115,15 +112,15 @@ class ClothTransportEnv:
         # tracer_wheels_vel= np.vstack((tracer_wheels_vel,-tracer_wheels_vel))
         env_id = np.array([0])   # the velociyt that corresponds to each environment 
        
-        for agent in range(self.tracer_mngr.info["num_tracers"]):
-            self.tracer_mngr.tracers[agent].agent.control_dofs_velocity(
+        for agent_idx in range(self.tracer_mngr.info["num_tracers"]):
+            self.tracer_mngr.tracers[agent_idx].agent.control_dofs_velocity(
                     # Minus sign is a hack to achieve forward motion
                     # Probably wheel joint should be rotated to fix this
-                    self.tracer_mngr.tracers[agent].calc_wheel_velocities(linear_vel,angular_vel), #TODO: vectorize this so it outputs all the velocities of the agents for all envs
-                    dofs_idx_local=self.tracer_mngr.tracers[agent].dofs_idx,
+                    self.tracer_mngr.tracers[agent_idx].calc_wheel_velocities(linear_vel,angular_vel), #TODO: vectorize this so it outputs all the velocities of the agents for all envs
+                    dofs_idx_local=self.tracer_mngr.tracers[agent_idx].dofs_idx,
                     envs_idx=env_id
-                    
             )
+            self.cloth.update_position(self.tracer_mngr.tracers[agent_idx].agent, agent_idx)
         
         # for agent in range(self.max_num_agents):
         #     sphere_link_id = self.tracers[agent].get_link('sphere_sheet_holder_link')
@@ -180,7 +177,8 @@ class ClothTransportEnv:
             self.target = None
 
         self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0)) #TODO: change to be random position in x and y
-        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=2) #add rovers self.max_num_agents
+        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.rl_cfg['n_agents']) #add rovers self.max_num_agents
+
         
     def _add_camera(self):
         self.camera = []
@@ -193,7 +191,6 @@ class ClothTransportEnv:
                                             )
                                )
             
-    
     # def _get_cloth_closest_particle_to_robot_sphere(self):
     #     self.cloth_info['closest_particle_idx'] = []
     #     for agent in range(self.max_num_agents):
@@ -271,11 +268,6 @@ class ClothTransportEnv:
                                 euler=(0,0,90)),
         )
 
-        
-        
-        # self._add_cloth()
-        # self._add_camera()
-        # pass
 
 
     
