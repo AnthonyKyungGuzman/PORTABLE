@@ -2,7 +2,8 @@ import genesis as gs
 import math
 import torch
 import numpy as np
-from env.tracer.tracerManager import TracerManager
+from env.tracerManager import TracerManager
+from env.clothManager import ClothManager
 
 
 
@@ -25,8 +26,6 @@ class ClothTransportEnv:
         self.num_states = self.rl_cfg['n_states']
         self.num_actions = self.rl_cfg['n_actions']
 
-        self.rl_cfg['n_agents'] = 1 #TODO: REMOVE AFTER DEBUGGING
-
         self.max_num_agents = self.rl_cfg['n_agents'] #maximum number of agents in one simulation
         self.device = gs.device
         self.rendered_env_num = min(5, self.num_envs)
@@ -40,8 +39,8 @@ class ClothTransportEnv:
             viewer_options=gs.options.ViewerOptions(
                 max_FPS         = self.env_cfg["max_FPS"],
                 res             = (self.env_cfg["cam_res"][0], self.env_cfg["cam_res"][1]),
-                camera_pos      = (-80.0, 0.0, 5.0),
-                camera_lookat   = (-100.0, 0.0, 1.0),
+                camera_pos      = self.env_cfg['cam_pos'],
+                camera_lookat   = self.env_cfg['cam_lookat'],
                 camera_fov      = self.env_cfg['cam_fov'],
             ),
             vis_options = gs.options.VisOptions(rendered_envs_idx=list(range(self.rendered_env_num))),
@@ -60,12 +59,8 @@ class ClothTransportEnv:
             self._training_env()
 
         self._add_scene_entities()
-        
-
         self._add_camera()
         self.scene.build(n_envs=self.num_envs)
-        self.cloth_info = {}
-
 
 
 
@@ -83,8 +78,8 @@ class ClothTransportEnv:
         
         self.commands = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float) #3 for xyz
 
-        self.commands[0,:] = torch.tensor([-95,0,0.05])
-        self.commands[1,:] = torch.tensor([-95,0,0.05])
+        for i in range(self.num_envs):
+            self.commands[i,:] = torch.tensor([-95,0,0.05]) #TODO: Change to determine random target
 
         # # # prepare reward functions and multiply reward scales by dt
         # # self.reward_functions, self.episode_sums = dict(), dict()
@@ -104,6 +99,11 @@ class ClothTransportEnv:
 
         # self.i = -1
         # self.max = False
+        load_env_time = 1/self.dt
+        for i in range(int(load_env_time)):
+            if self.target is not None:
+                self.target.set_pos(self.commands, zero_velocity=True)
+            self.scene.step()
 
 
     def step(self):
@@ -140,28 +140,29 @@ class ClothTransportEnv:
         self.scene.step()
 
         if self.entities_cfg['camera']['record']:
-            self.camera.render()
+            for i in range(len(self.entities_cfg['camera']['pos'])):
+                self.camera[i].render()
 
 
     def start_recording(self):
         if self.entities_cfg['camera']['record']:
-            self.camera.start_recording()
+            for i in range(len(self.entities_cfg['camera']['pos'])):
+                self.camera[i].start_recording()
     
     def stop_recording(self):
         if self.entities_cfg['camera']['record']:
-            video_filename = f"{self.env_cfg['log_dir']}/{self.entities_cfg['camera']['filename']}.mp4"
-            self.camera.stop_recording(save_to_filename=video_filename, fps=60)
+            for i in range(len(self.entities_cfg['camera']['pos'])):
+                video_filename = f"{self.env_cfg['log_dir']}/{self.entities_cfg['camera']['filename']+str(i)}.mp4"
+                self.camera[i].stop_recording(save_to_filename=video_filename, fps=60)
 
 
 
     def _add_scene_entities(self):
-
         # add plane
         self.scene.add_entity(gs.morphs.Plane())
 
         # add target
-        if self.env_cfg["visualize_target"]:
-            
+        if self.env_cfg["visualize_target"]:  
             self.target = self.scene.add_entity(
                 morph=gs.morphs.Mesh(
                     file="meshes/sphere.obj",
@@ -179,20 +180,22 @@ class ClothTransportEnv:
         else:
             self.target = None
 
-    #     self._add_cloth(display=False)
-        self.tracer_mngr = TracerManager(self.scene, num_tracers=1)
+        self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0)) #TODO: change to be random position in x and y
+        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, num_tracers=1) #add rovers self.max_num_agents
         
           
-
     def _add_camera(self):
-        self.camera = self.scene.add_camera(res    = (1280, 960),
-                                            pos    = (-15.5, 20, 3),
-                                            lookat = (0, 0, 0.5),
-                                            fov    = 30,
-                                            GUI    = self.entities_cfg['camera']['render']
-                                        )
-
-
+        self.camera = []
+        for i in range(len(self.entities_cfg['camera']['pos'])):
+            self.camera.append(self.scene.add_camera(res    = (1280, 960),
+                                                pos    = self.entities_cfg['camera']['pos'][i],
+                                                lookat = self.entities_cfg['camera']['lookat'][i],
+                                                fov    = 30,
+                                                GUI    = self.entities_cfg['camera']['render']
+                                            )
+                               )
+            
+    
     # def _get_cloth_closest_particle_to_robot_sphere(self):
     #     self.cloth_info['closest_particle_idx'] = []
     #     for agent in range(self.max_num_agents):
@@ -200,31 +203,10 @@ class ClothTransportEnv:
     #         pos=self.tracers[agent].get_links_pos(links_idx_local=sphere_link_id.idx_local)
     #         self.cloth_info['closest_particle_idx'].append(self.cloth_entity.find_closest_particle(pos.cpu().squeeze().squeeze().tolist()))
 
-
-    # def _add_cloth(self, display=True):
-    #     self.cloth_info = {}
-        
-    #     self.cloth_info['dim'] = torch.tensor([0.5, 0.5], device=gs.device, dtype=gs.tc_float) #x,y TODO: get this dimension in an automated manner
-    #     self.cloth_info['scale'] = float(self.entities_cfg['cloth']['scale'][0] + (self.entities_cfg['cloth']['scale'][1] - self.entities_cfg['cloth']['scale'][0]) * torch.rand(self.entities_cfg['cloth']['n_cloths']))
-    #     self.cloth_info['rho'] = float(self.entities_cfg['cloth']['rho'] * torch.rand(self.entities_cfg['cloth']['n_cloths']))
-    #     self.cloth_info['scaled_dim'] = self.cloth_info['dim']*self.cloth_info['scale']
-        
-    #     if display:
-    #         self.cloth_entity = self.scene.add_entity(material=gs.materials.PBD.Cloth(rho=self.cloth_info['rho']),
-    #                                                     morph=gs.morphs.Mesh(
-    #                                                         file='meshes/cloth.obj',
-    #                                                         scale=self.cloth_info['scale'],
-    #                                                         pos=(0, 0, 1.2675), 
-    #                                                         euler=(0.0, 0, 0.0),
-    #                                                     ),
-    #                                                     surface=gs.surfaces.Default(
-    #                                                             color=(0.1725, 0.3725, 0.2039, 1.0),
-    #                                                             vis_mode='visual',
-    #                                                             )
-    #                                                     )
+            
     def get_env_entities_info(self):
         self.entities_info = {}
-        self.entities_info["cloth"] = self.cloth_info
+        self.entities_info["cloth"] = self.cloth.info
         self.entities_info["tracer_manager"] = {}
         self.entities_info["tracer_manager"]["info"] = self.tracer_mngr.info
         for i in range(self.tracer_mngr.info["num_tracers"]):
@@ -260,10 +242,6 @@ class ClothTransportEnv:
         
 
 
-
-    # #TODO: Store variables in file for paper
-    # #def store_variables
-    # # self.cloth_info
 
 
    

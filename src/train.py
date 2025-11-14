@@ -31,7 +31,7 @@ def train(args, logger):
     env.start_recording()
     # logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
 
-    for i in tqdm(range(1000)):
+    for i in tqdm(range(500)):
         env.step()
 
     env.stop_recording()
