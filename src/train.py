@@ -24,6 +24,7 @@ def train(args, logger):
 
     logger.info(f"Training \U0001F3CB : Creating env ... ")
     env = ClothTransportEnv(env_cfg=env_cfg,
+                            logger=logger,
                             show_viewer=env_cfg['sim']['show_viewer'])
     logger.info(f"Training \U0001F3CB : Env created \U00002705 ")
     logger.info(f"Training \U0001F3CB : Env entities info {env.get_env_entities_info()}")

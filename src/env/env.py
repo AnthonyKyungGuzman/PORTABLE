@@ -8,11 +8,12 @@ from env.clothManager import ClothManager
 
 
 class ClothTransportEnv:
-    def __init__(self, env_cfg, show_viewer=False, eval_mode=False):
+    def __init__(self, env_cfg, logger, show_viewer=False, eval_mode=False):
 
         self.env_cfg = env_cfg['sim']
         self.rl_cfg = env_cfg['rl']
         self.entities_cfg = env_cfg['entities']
+        self.logger = logger
 
         gs.init(seed                = self.env_cfg['seed'],
                 precision           = self.env_cfg['precision'],
@@ -155,8 +156,6 @@ class ClothTransportEnv:
                 video_filename = f"{self.env_cfg['log_dir']}/{self.entities_cfg['camera']['filename']+str(i)}.mp4"
                 self.camera[i].stop_recording(save_to_filename=video_filename, fps=60)
 
-
-
     def _add_scene_entities(self):
         # add plane
         self.scene.add_entity(gs.morphs.Plane())
@@ -181,9 +180,8 @@ class ClothTransportEnv:
             self.target = None
 
         self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0)) #TODO: change to be random position in x and y
-        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, num_tracers=1) #add rovers self.max_num_agents
+        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=2) #add rovers self.max_num_agents
         
-          
     def _add_camera(self):
         self.camera = []
         for i in range(len(self.entities_cfg['camera']['pos'])):
