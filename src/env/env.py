@@ -191,14 +191,6 @@ class ClothTransportEnv:
                                             )
                                )
             
-    # def _get_cloth_closest_particle_to_robot_sphere(self):
-    #     self.cloth_info['closest_particle_idx'] = []
-    #     for agent in range(self.max_num_agents):
-    #         sphere_link_id = self.tracers[agent].get_link('sphere_sheet_holder_link')
-    #         pos=self.tracers[agent].get_links_pos(links_idx_local=sphere_link_id.idx_local)
-    #         self.cloth_info['closest_particle_idx'].append(self.cloth_entity.find_closest_particle(pos.cpu().squeeze().squeeze().tolist()))
-
-            
     def get_env_entities_info(self):
         self.entities_info = {}
         self.entities_info["cloth"] = self.cloth.info
@@ -236,16 +228,8 @@ class ClothTransportEnv:
     #     # self.scene.link_entities(parent_entity=self.cloth_entity, child_entity=self.tracers[3])
         
 
-
-
-
-   
-
-
     def _eval_env(self):
         pass
-
-
 
     def _training_env(self):
         box_size=(200,2,5)
@@ -271,19 +255,6 @@ class ClothTransportEnv:
 
 
     
-
-
-
-# cloth_1.fix_particle(cloth_1.find_closest_particle((-1, -1, 1.0)), 0)
-# cloth_1.fix_particle(cloth_1.find_closest_particle((1, 1, 1.0)), 0)
-# cloth_1.fix_particle(cloth_1.find_closest_particle((-1, 1, 1.0)), 0)
-# cloth_1.fix_particle(cloth_1.find_closest_particle((1, -1, 1.0)), 0)
-
-# # cloth_2.fix_particle(cloth_2.find_closest_particle((-1, -1, 1.0)), 0)
-
-# horizon = 1000
-# for i in range(horizon):
-#     scene.step()
 
 
 
