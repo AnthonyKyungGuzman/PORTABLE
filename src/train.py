@@ -27,7 +27,7 @@ def train(args, logger):
                             logger=logger,
                             show_viewer=env_cfg['sim']['show_viewer'])
     logger.info(f"Training \U0001F3CB : Env created \U00002705 ")
-    logger.info(f"Training \U0001F3CB : Env entities info {env.get_env_entities_info()}")
+    # logger.info(f"Training \U0001F3CB : Env entities info {env.get_env_entities_info()}")
    
     env.start_recording()
     # logger.info(f"Training \U0001F3CB : Started Training \U0001F525")

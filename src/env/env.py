@@ -61,9 +61,7 @@ class ClothTransportEnv:
         self._add_scene_entities()
         self._add_camera()
         self.scene.build(n_envs=self.num_envs)
-        
-        # # self._fix_cloth_to_tracers()
-          
+                 
 
         # # build scene
         # self.scene.build(n_envs=self.num_envs,env_spacing=(5,5)) #compile_kernels=True
@@ -92,46 +90,30 @@ class ClothTransportEnv:
 
         # self.i = -1
         # self.max = False
-        
-        self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
+        self._pre_run_setup()
 
-        load_env_time = 1/self.dt
+        #TODO: reset function to randomize position of cloth, tracers and obstacles
+     
+    def _pre_run_setup(self):
+        #Function to wait for the objects to follow the physics and settle down before the simulation starts
+        self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
+        self.cloth.fix_cloth_particles(tracer_mngr=self.tracer_mngr)
+
+        load_env_time = 1/(self.dt)
+        # pos = torch.tensor([0,0,0] , device=gs.device, dtype=gs.tc_float) 
         for i in range(int(load_env_time)):
-            for agent_idx in range(self.tracer_mngr.info["num_tracers"]):
-                self.cloth.update_position(self.tracer_mngr.tracers[agent_idx].agent, agent_idx)
+            self.cloth.update_motion(tracer_mng=self.tracer_mngr)
             if self.target is not None:
                 self.target.set_pos(self.commands, zero_velocity=True)
             self.scene.step()
 
+    
+
 
     def step(self):
-        linear_vel = -50.0
-        angular_vel = 0.0
-        # # tracer_wheels_vel=np.array([vel, vel, vel, vel])
-        # tracer_wheels_vel=np.array([vel, vel, vel, vel])
-        # tracer_wheels_vel= np.vstack((tracer_wheels_vel,-tracer_wheels_vel))
-        env_id = np.array([0])   # the velociyt that corresponds to each environment 
-       
-        for agent_idx in range(self.tracer_mngr.info["num_tracers"]):
-            self.tracer_mngr.tracers[agent_idx].agent.control_dofs_velocity(
-                    # Minus sign is a hack to achieve forward motion
-                    # Probably wheel joint should be rotated to fix this
-                    self.tracer_mngr.tracers[agent_idx].calc_wheel_velocities(linear_vel,angular_vel), #TODO: vectorize this so it outputs all the velocities of the agents for all envs
-                    dofs_idx_local=self.tracer_mngr.tracers[agent_idx].dofs_idx,
-                    envs_idx=env_id
-            )
-            self.cloth.update_position(self.tracer_mngr.tracers[agent_idx].agent, agent_idx)
         
-        # for agent in range(self.max_num_agents):
-        #     sphere_link_id = self.tracers[agent].get_link('sphere_sheet_holder_link')
-        #     pos=self.tracers[agent].get_links_pos(links_idx_local=sphere_link_id.idx_local)
-        #     self.tracers[agent].control_dofs_velocity(
-        #             # Minus sign is a hack to achieve forward motion
-        #             # Probably wheel joint should be rotated to fix this
-        #             tracer_wheels_vel,
-        #             self.tracers_dofs_idx[agent],
-        #     )
-        #     self.cloth_entity.set_particle_position(self.cloth_info['closest_particle_idx'][agent], torch.tensor(pos.cpu().squeeze().numpy(), device=gs.device, dtype=gs.tc_float),0)
+        self._move_tracer(move=True)
+        # print(f"particles vel: {self.cloth.cloth_entity.get_particles_vel()}")
          
         if self.target is not None:
             self.target.set_pos(self.commands, zero_velocity=True)
@@ -200,32 +182,6 @@ class ClothTransportEnv:
             tracer_str = "tracer_"+str(i)
             self.entities_info["tracer_manager"][tracer_str] = self.tracer_mngr.tracers[i].info
         return self.entities_info
-
-    # # def _fix_cloth_to_tracers(self):
-    # #     cloth_1.fix_particle(cloth_1.find_closest_particle((-1, -1, 1.0)), 0)
-    # #     rigid        = self.scene.sim.rigid_solver          # low-level rigid body solver
-    # #     tracer1_sphere = self.tracers[0].get_links_pos("sphere_sheet_holder_link")        # 
-    # #     cube_link    = self.cloth_entity.get_link("box_baselink")   # the link we want to pick
-
-    # #     ################ Reach pre-grasp pose ################
-    # #     q_pregrasp = franka.inverse_kinematics(
-    # #         link = end_effector,
-    # #         pos  = np.array([0.65, 0.0, 0.13]),  # just above the cube
-    # #         quat = np.array([0, 1, 0, 0]),        # down-facing orientation
-    # #     )
-    # #     franka.control_dofs_position(q_pregrasp[:-2], np.arange(7))  # arm joints only
-    # #     for _ in range(50):
-    # #         scene.step()
-
-    # #     ################ Attach (activate suction) ################
-    # #     link_cube   = np.array([cube_link.idx],   dtype=gs.np_int)
-    # #     link_franka = np.array([end_effector.idx], dtype=gs.np_int)
-    # #     rigid.add_weld_constraint(link_cube, link_franka)
-
-    #     # self.scene.link_entities(parent_entity=self.cloth_entity, child_entity=self.tracers[0])
-    #     # self.scene.link_entities(parent_entity=self.cloth_entity, child_entity=self.tracers[1])
-    #     # self.scene.link_entities(parent_entity=self.cloth_entity, child_entity=self.tracers[2])
-    #     # self.scene.link_entities(parent_entity=self.cloth_entity, child_entity=self.tracers[3])
         
 
     def _eval_env(self):
@@ -254,8 +210,25 @@ class ClothTransportEnv:
 
 
 
-    
+    def _move_tracer(self,move=True):
+        if move:
+            linear_vel = -50.0
+            angular_vel = 0 #[50.0,50, -50,-50]
+            # # tracer_wheels_vel=np.array([vel, vel, vel, vel])
+            # tracer_wheels_vel=np.array([vel, vel, vel, vel])
+            # tracer_wheels_vel= np.vstack((tracer_wheels_vel,-tracer_wheels_vel))
+            env_id = np.array([0])   # the velociyt that corresponds to each environment 
+        
+            for agent_idx in range(self.tracer_mngr.info["num_tracers"]):
+                self.tracer_mngr.tracers[agent_idx].agent.control_dofs_velocity(
+                        # Minus sign is a hack to achieve forward motion
+                        # Probably wheel joint should be rotated to fix this
+                        self.tracer_mngr.tracers[agent_idx].calc_wheel_velocities(linear_vel,angular_vel), #TODO: vectorize this so it outputs all the velocities of the agents for all envs
+                        dofs_idx_local=self.tracer_mngr.tracers[agent_idx].dofs_idx,
+                        envs_idx=env_id
+                )
 
+            self.cloth.update_motion(tracer_mng=self.tracer_mngr)
 
 
 

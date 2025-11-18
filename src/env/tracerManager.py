@@ -138,3 +138,5 @@ class TracerManager():
         return np.array(tracers_pos)
 
 
+    def move_tracers(self,vel): #TODO: pass env function here
+        pass
