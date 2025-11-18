@@ -1,10 +1,7 @@
 from env.env import ClothTransportEnv
 import genesis as gs
-import pickle
-from params import get_cfgs
 from tqdm import tqdm
-
-EVAL_STR = "Eval \U0001F575"
+from utils import EVAL_STR
 
 
 def eval(env_cfg, rl_cfg, logger):

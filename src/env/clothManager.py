@@ -271,13 +271,6 @@ class ClothManager():
     def release_cloth_particles(self,tracer_mngr): #DEBUG
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
             self.cloth_entity.release_particle(particles_idx_local=self.info['closest_particle_idx'][agent_idx])
-
-    # def _get_tracers_pos(self, tracer_mngr):
-    #     tracer_pos= [] 
-    #     for agent_idx in range(tracer_mngr.info["num_tracers"]):
-    #         sphere_link_id = tracer_mngr.tracers[agent_idx].agent.get_link('sphere_sheet_holder_link')
-    #         tracer_pos.append(torch.tensor(tracer_mngr.tracers[agent_idx].agent.get_links_pos(links_idx_local=sphere_link_id.idx_local).cpu().squeeze().numpy(),device=gs.device, dtype=gs.tc_float))
-    #     return tracer_pos
     
     def move_particles(self, tracer_mngr):
         self.info['corner_particle_pos'] = tracer_mngr.get_tracers_pos()

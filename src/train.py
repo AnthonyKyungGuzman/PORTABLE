@@ -1,12 +1,11 @@
-import pickle
 import genesis as gs
 from env.env import ClothTransportEnv
-from params import get_cfgs
+from utils import TRAINING_STR
 
 from tqdm import tqdm
 
 
-TRAINING_STR = "Training \U0001F3CB"
+
 
 def train(env_cfg, rl_cfg, logger):
 
@@ -20,7 +19,7 @@ def train(env_cfg, rl_cfg, logger):
     env.start_recording()
     # logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
 
-    for i in tqdm(range(500)):
+    for i in tqdm(range(100)):
         env.step()
 
     env.stop_recording()

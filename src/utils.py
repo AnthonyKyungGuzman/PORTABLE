@@ -4,7 +4,8 @@ import os
 from datetime import datetime
 import shutil
 
-
+TRAINING_STR = "Training \U0001F3CB"
+EVAL_STR = "Eval \U0001F575"
 
 def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, backup_count=3):
     """
