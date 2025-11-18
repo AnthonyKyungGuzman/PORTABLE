@@ -25,7 +25,7 @@ class ClothManager():
         self.info['n_envs'] = None
 
         if display:
-            self.cloth_entity = scene.add_entity(material=gs.materials.PBD.Cloth(rho=2.5,#self.info['rho'],
+            self.cloth_entity = scene.add_entity(material=gs.materials.PBD.Cloth(rho=5,#self.info['rho'],
                                                                                  static_friction=0.08,
                                                                                  kinetic_friction=0.1,
                                                                                  stretch_compliance=0.01,
@@ -118,7 +118,7 @@ class ClothManager():
         self.info['corner_particle_pos'] = tracers_pos
         self.info['prev_corner_particle_pos'] = tracers_pos
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
-            self.info['closest_particle_idx'].append(self.cloth_entity.find_closest_particle(tracers_pos[agent_idx]))
+            self.info['closest_particle_idx'].append(self.cloth_entity.find_closest_particle(tracers_pos[agent_idx]).unsqueeze(1))
 
     def update_position_2(self,tracer_mngr):
         self.info['corner_particle_pos'] = self._get_tracers_pos(tracer_mngr)
@@ -149,9 +149,6 @@ class ClothManager():
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
             self.cloth_entity.set_particles_pos(self.info['corner_particle_pos'][agent_idx],particles_idx_local=self.info['closest_particle_idx'][agent_idx])
             
-
-
-
 
     def update_position(self,tracer_mngr, init=False, move=False):
         self.info['corner_particle_pos'] = self._get_tracers_pos(tracer_mngr)

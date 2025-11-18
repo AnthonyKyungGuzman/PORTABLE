@@ -113,7 +113,6 @@ class ClothTransportEnv:
     def step(self):
         
         self._move_tracer(move=True)
-        # print(f"particles vel: {self.cloth.cloth_entity.get_particles_vel()}")
          
         if self.target is not None:
             self.target.set_pos(self.commands, zero_velocity=True)
@@ -217,22 +216,131 @@ class ClothTransportEnv:
             # # tracer_wheels_vel=np.array([vel, vel, vel, vel])
             # tracer_wheels_vel=np.array([vel, vel, vel, vel])
             # tracer_wheels_vel= np.vstack((tracer_wheels_vel,-tracer_wheels_vel))
-            env_id = np.array([0])   # the velociyt that corresponds to each environment 
+            env_id = np.array([0,1])   # the velociyt that corresponds to each environment 
+            velocity =self.tracer_mngr.tracers[0].calc_wheel_velocities(linear_vel,angular_vel)
+            vel =np.vstack([velocity,-velocity])
         
             for agent_idx in range(self.tracer_mngr.info["num_tracers"]):
                 self.tracer_mngr.tracers[agent_idx].agent.control_dofs_velocity(
                         # Minus sign is a hack to achieve forward motion
                         # Probably wheel joint should be rotated to fix this
-                        self.tracer_mngr.tracers[agent_idx].calc_wheel_velocities(linear_vel,angular_vel), #TODO: vectorize this so it outputs all the velocities of the agents for all envs
+                        vel, #TODO: vectorize this so it outputs all the velocities of the agents for all envs
                         dofs_idx_local=self.tracer_mngr.tracers[agent_idx].dofs_idx,
                         envs_idx=env_id
                 )
 
             self.cloth.update_motion(tracer_mng=self.tracer_mngr)
 
+    # def generate_obstacles(self,
+    #     num_envs: int, 
+    #     num_obstacles: int, 
+    #     robot_positions: torch.Tensor, 
+    #     robot_radius: float, 
+    #     obstacle_radius: float,
+    #     env_bounds: tuple[float, float, float, float],
+    #     device: torch.device, 
+    #     dtype: torch.dtype
+    # ) -> torch.Tensor:
+    #     """
+    #     Generates obstacle positions, avoiding collision with batched robot formations.
 
+    #     Args:
+    #         num_envs (int): The number of parallel environments (batch size).
+    #         num_obstacles (int): The number of obstacles to place in *each* environment.
+    #         robot_positions (torch.Tensor): Positions of all robots. Shape [num_envs, num_robots, 3].
+    #         robot_radius (float): Effective collision radius of the robots.
+    #         obstacle_radius (float): Effective collision radius of the obstacles.
+    #         env_bounds (tuple): (min_x, max_x, min_y, max_y) defining the generation area.
+    #         device (torch.device): Tensor device (e.g., 'cuda', 'cpu').
+    #         dtype (torch.dtype): Tensor data type (e.g., torch.float32).
 
+    #     Returns:
+    #         torch.Tensor: Safe obstacle positions. Shape [num_envs, num_obstacles, 3].
+    #     """
+        
+    #     # --- 1. Setup Parameters ---
+    #     min_x, max_x, min_y, max_y = env_bounds
+        
+    #     # Required distance between center of obstacle and center of robot to avoid collision
+    #     min_dist_sq = (robot_radius + obstacle_radius)**2
+        
+    #     num_robots = robot_positions.shape[1]
+        
+    #     # Array to store the final, safe obstacle positions
+    #     safe_obs_pos = torch.zeros((num_envs, num_obstacles, 3), device=device, dtype=dtype)
+        
+    #     # Tensor to track how many obstacles have been placed in each environment
+    #     placed_count = torch.zeros(num_envs, dtype=torch.long, device=device)
+        
+    #     # --- 2. Iterative Placement ---
+        
+    #     # Safety limit to prevent infinite loops if the environment is too crowded
+    #     max_attempts = num_obstacles * 100 
+    #     attempt_count = 0
+        
+    #     while torch.any(placed_count < num_obstacles) and attempt_count < max_attempts:
+    #         attempt_count += 1
+            
+    #         # A. Generate a batch of candidate positions (random X, Y)
+    #         # We only generate for environments that still need obstacles
+    #         envs_to_fill = (placed_count < num_obstacles).nonzero(as_tuple=True)[0]
+    #         num_candidates = len(envs_to_fill)
+            
+    #         if num_candidates == 0:
+    #             break
+                
+    #         # Generate random X and Y coordinates (Z is set to 0 or environment Z-floor)
+    #         rand_x = torch.rand(num_candidates, 1, device=device, dtype=dtype) * (max_x - min_x) + min_x
+    #         rand_y = torch.rand(num_candidates, 1, device=device, dtype=dtype) * (max_y - min_y) + min_y
+            
+    #         # Shape: [num_candidates, 1, 3] (The 1 is for broadcasting consistency)
+    #         candidate_pos = torch.cat([rand_x, rand_y, torch.zeros_like(rand_x)], dim=1).unsqueeze(1)
+            
+    #         # B. Check Collisions
+            
+    #         # Select the relevant robot positions for the environments we are filling
+    #         current_robot_pos = robot_positions[envs_to_fill] # Shape: [num_candidates, num_robots, 3]
+            
+    #         # Calculate squared distance between candidate and all robots
+    #         # current_robot_pos - candidate_pos: [num_candidates, num_robots, 3]
+    #         # Diff is then [num_candidates, num_robots]
+    #         distance_sq = torch.sum((current_robot_pos - candidate_pos)**2, dim=-1)
+            
+    #         # Collision check: check if ANY distance is less than the required minimum
+    #         # A collision occurs if any distance is too small
+    #         # Shape: [num_candidates]
+    #         collides = torch.any(distance_sq < min_dist_sq, dim=1)
+            
+    #         # C. Place Safe Candidates
+            
+    #         # Select candidates that DID NOT collide
+    #         safe_candidates = candidate_pos[~collides] # Shape: [num_safe, 1, 3]
+    #         safe_envs_indices = envs_to_fill[~collides] # Indices in the batch of the safe candidates
+    #         num_safe = safe_candidates.shape[0]
 
+    #         start_indices = placed_count[safe_envs_indices]
+            
+    #         if num_safe > 0:
+    #             # We must place one obstacle at a time to handle different placement counts per env
+    #             for i in range(num_safe):
+    #                 env_idx = safe_envs_indices[i]
+    #                 start_obs_idx = placed_count[env_idx]
+                    
+    #                 # Only place if we still need an obstacle in this environment
+    #                 if start_obs_idx < num_obstacles:
+    #                     # Place the position into the final tensor
+    #                     safe_obs_pos[env_idx, start_obs_idx, :] = safe_candidates[i, 0, :]
+    #                     placed_count[env_idx] += 1
+                        
+    #                     # Optional: Add the newly placed obstacle to the collision check list
+    #                     # for subsequent iterations to prevent obstacle-obstacle collision.
+    #                     # This step is commented out for simplicity but is usually required.
+                        
+    #     # Check if we hit the max_attempts and couldn't fill all slots
+    #     if torch.any(placed_count < num_obstacles):
+    #         print(f"Warning: Could only place {placed_count.min()} out of {num_obstacles} obstacles in some environments after {max_attempts} attempts.")
+            
+    #     return safe_obs_pos
 
 
 

@@ -28,6 +28,7 @@ class Tracer():
     def calc_wheel_velocities(self,linear_vel, angular_vel):
         right_vel = linear_vel + (angular_vel*self.wheel_distance)/2
         left_vel =  linear_vel - (angular_vel*self.wheel_distance)/2
-        return [left_vel]*2 + [right_vel]*2
+        
+        return np.array([left_vel]*2 + [right_vel]*2)
 
         
