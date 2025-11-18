@@ -4,24 +4,15 @@ import pickle
 from params import get_cfgs
 from tqdm import tqdm
 
+EVAL_STR = "Eval \U0001F575"
 
-def eval(args, logger):
-    if args.pickle_file != "none":
-        logger.info(f"Eval \U0001F575 : Loading pickle file - {args.pickle_file} ")
-        env_cfg, rl_cfg = pickle.load(open(f"logs/{args.pickle_file}/eval_cfgs.pkl", "rb"))
-        logger.info(f"Eval \U0001F575 : Loaded pickle file \U00002705 - {args.pickle_file} ")
-    else:
-        logger.info(f"Eval \U0001F575 : Loading yaml param file - {args.params} ")
-        env_cfg, rl_cfg = get_cfgs(args)
-        pickle.dump([env_cfg, rl_cfg], open(f"{args.log_dir}/eval_cfgs.pkl", "wb"),)
-        env_cfg['sim']['log_dir'] = args.log_dir
-        logger.info(f"Eval \U0001F575 : Loaded yaml param file \U00002705 - {args.params} ")
 
-    logger.info(f"Eval \U0001F575 : Creating env ... ")
+def eval(env_cfg, rl_cfg, logger):
+    logger.info(f"{EVAL_STR} : Creating env ... ")
     env = ClothTransportEnv(env_cfg=env_cfg,
                             show_viewer=env_cfg['sim']['show_viewer'],
                             eval_mode=True)
-    logger.info(f"Eval \U0001F575 : Env created \U00002705 ")
+    logger.info(f"{EVAL_STR} : Env created \U00002705 ")
 
     env.start_recording()
     

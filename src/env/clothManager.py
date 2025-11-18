@@ -113,7 +113,7 @@ class ClothManager():
         
     def get_cloth_closest_particle_to_robot_sphere(self,tracer_mngr):
         self.info['closest_particle_idx'] = []
-        tracers_pos = self._get_tracers_pos(tracer_mngr)
+        tracers_pos = tracer_mngr.get_tracers_pos()
         self.info['n_envs'] = tracers_pos[0].shape[0] if len(tracers_pos[0].shape) > 1 else 1
         self.info['corner_particle_pos'] = tracers_pos
         self.info['prev_corner_particle_pos'] = tracers_pos
@@ -121,7 +121,7 @@ class ClothManager():
             self.info['closest_particle_idx'].append(self.cloth_entity.find_closest_particle(tracers_pos[agent_idx]).unsqueeze(1))
 
     def update_position_2(self,tracer_mngr):
-        self.info['corner_particle_pos'] = self._get_tracers_pos(tracer_mngr)
+        self.info['corner_particle_pos'] = tracer_mngr.get_tracers_pos()
 
         current_corners = torch.stack(self.info['corner_particle_pos']).transpose(0, 1)
         prev_corners = torch.stack(self.info['prev_corner_particle_pos']).transpose(0, 1)
@@ -151,7 +151,7 @@ class ClothManager():
             
 
     def update_position(self,tracer_mngr, init=False, move=False):
-        self.info['corner_particle_pos'] = self._get_tracers_pos(tracer_mngr)
+        self.info['corner_particle_pos'] = tracer_mngr.get_tracers_pos()
 
         if move:
             particles_pos = self.cloth_entity.get_particles_pos()
@@ -272,15 +272,15 @@ class ClothManager():
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
             self.cloth_entity.release_particle(particles_idx_local=self.info['closest_particle_idx'][agent_idx])
 
-    def _get_tracers_pos(self, tracer_mngr):
-        tracer_pos= [] 
-        for agent_idx in range(tracer_mngr.info["num_tracers"]):
-            sphere_link_id = tracer_mngr.tracers[agent_idx].agent.get_link('sphere_sheet_holder_link')
-            tracer_pos.append(torch.tensor(tracer_mngr.tracers[agent_idx].agent.get_links_pos(links_idx_local=sphere_link_id.idx_local).cpu().squeeze().numpy(),device=gs.device, dtype=gs.tc_float))
-        return tracer_pos
+    # def _get_tracers_pos(self, tracer_mngr):
+    #     tracer_pos= [] 
+    #     for agent_idx in range(tracer_mngr.info["num_tracers"]):
+    #         sphere_link_id = tracer_mngr.tracers[agent_idx].agent.get_link('sphere_sheet_holder_link')
+    #         tracer_pos.append(torch.tensor(tracer_mngr.tracers[agent_idx].agent.get_links_pos(links_idx_local=sphere_link_id.idx_local).cpu().squeeze().numpy(),device=gs.device, dtype=gs.tc_float))
+    #     return tracer_pos
     
     def move_particles(self, tracer_mngr):
-        self.info['corner_particle_pos'] = self._get_tracers_pos(tracer_mngr)
+        self.info['corner_particle_pos'] = tracer_mngr.get_tracers_pos()
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
             self.cloth_entity.set_particles_pos(self.info['corner_particle_pos'][agent_idx],particles_idx_local=self.info['closest_particle_idx'][agent_idx])
         

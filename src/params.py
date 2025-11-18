@@ -1,4 +1,27 @@
 import yaml
+import pickle
+
+
+def setup_config(args, logger):
+    
+    log_mode_str = "Eval \U0001F575" if args.eval else "Training \U0001F3CB"
+    mode_str = "eval" if args.eval else "train"
+
+    if args.pickle_file != "none":
+        logger.info(f"{log_mode_str} : Loading pickle file - {args.pickle_file} ")
+        env_cfg, rl_cfg = pickle.load(open(f"logs/{args.pickle_file}/{mode_str}_cfgs.pkl", "rb"))
+        logger.info( f"{log_mode_str} : Loaded pickle file \U00002705 - {args.pickle_file} ")
+    else:
+        logger.info(f"{log_mode_str} : Loading yaml param file - {args.params} ")
+        env_cfg, rl_cfg = get_cfgs(args)
+        pickle.dump([env_cfg, rl_cfg], open(f"{args.log_dir}/{mode_str}_cfgs.pkl", "wb"),)
+        env_cfg['sim']['log_dir'] = args.log_dir
+        logger.info(f"{log_mode_str}: Loaded yaml param file \U00002705 - {args.params} ")
+
+    logger.info(f"{log_mode_str} : Env params - {env_cfg}")
+    logger.info(f"{log_mode_str} : RL params - {rl_cfg}")
+
+    return env_cfg, rl_cfg
 
 
 def get_cfgs(args):

@@ -55,9 +55,7 @@ def getLogger(args):
 def getFileName(args):
     log_dir = ""
     if args.pickle_file != "none":
-        # mode_str = "/eval" if args.eval else "/train"
         log_dir = "logs/" + args.pickle_file
-        # logFileName = "logs/" + args.pickle_file + mode_str + f"_{datetime.datetime.now().strftime('%Y_%m_%d_%H%M%S')}.log"
     else:
         if args.eval:
             log_dirs = [os.path.join("logs", d) for d in os.listdir("logs") if os.path.isdir(os.path.join("logs", d))]

@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 class TracerManager():
-    min_separation = 0.2
+    min_separation = 0.2 #minimum space between tracers
 
     def __init__(self,scene, cloth_info, logger, num_tracers):
         self.tracers = []
@@ -15,13 +15,14 @@ class TracerManager():
         self._generate_tracers(scene, logger)
     
     def _generate_tracers(self, scene, logger):
-        positions = self._get_tracers_position(logger)
+        positions = self._get_tracers_init_position(logger)
         self.info["num_tracers"] = len(positions)
+        self.info["positions"] = positions
         for i in range(self.info["num_tracers"]):
             self.tracers.append(Tracer(scene, positions[i]))
 
 
-    def _get_tracers_position(self,logger):
+    def _get_tracers_init_position(self,logger):
         tracers_pos = []
         cloth_pos = self.info["cloth_info"]["position"][0:2]
         cloth_dim_half = self.info["cloth_info"]["scaled_dim"].cpu().numpy()/2 
@@ -135,7 +136,14 @@ class TracerManager():
                         tracers_pos.append(new_pos.tolist())
         # --- 4. Final Output ---
         # Convert the list of positions back to a NumPy array for use
-        return np.array(tracers_pos)
+        return np.hstack([np.array(tracers_pos), np.array(Tracer.z_starting_value).repeat(len(tracers_pos),axis=0)[:,None]]) #concatenate z value
+    
+    def get_tracers_pos(self):
+        tracer_pos= [] 
+        for agent_idx in range(self.info["num_tracers"]):
+            sphere_link_id = self.tracers[agent_idx].agent.get_link('sphere_sheet_holder_link')
+            tracer_pos.append(torch.tensor(self.tracers[agent_idx].agent.get_links_pos(links_idx_local=sphere_link_id.idx_local).cpu().squeeze().numpy(),device=gs.device, dtype=gs.tc_float))
+        return tracer_pos
 
 
     def move_tracers(self,vel): #TODO: pass env function here
