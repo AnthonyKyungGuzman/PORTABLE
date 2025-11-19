@@ -10,6 +10,7 @@ from env.tracer.tracer import Tracer
 
 class ClothTransportEnv:
     GOAL_RADIUS=0.1 #in cm
+    MIN_HEIGHT_OBSTACLE_INIT = 3 #if obstacles not initialized at minimum this height objects bounce and go away
     def __init__(self, env_cfg, logger, show_viewer=False, eval_mode=False):
 
         self.env_cfg = env_cfg['sim']
@@ -57,8 +58,6 @@ class ClothTransportEnv:
         else:
             self._training_env()
 
-        self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float)
-
         self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)        
         self._add_obstacle_entities()
 
@@ -100,7 +99,7 @@ class ClothTransportEnv:
             self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
             self.cloth.fix_cloth_particles(tracer_mngr=self.tracer_mngr)
 
-        load_env_time = 1/(self.dt)
+        load_env_time = 1/(self.dt*10)
         for i in range(int(load_env_time)):
             if self.env_cfg["visualize_target"]:  
                 self.target.set_pos(self.commands, zero_velocity=True)
@@ -110,6 +109,8 @@ class ClothTransportEnv:
     
     def reset(self):
         self._reset_idx(torch.arange(self.num_envs, device=gs.device))
+        self._repositon_obstacle_entities()
+
 
 
     def _reset_idx(self, envs_idx):
@@ -121,9 +122,10 @@ class ClothTransportEnv:
 
 
 
-    def step(self):
+    def step(self, action):
+
         
-        self._move_tracer(move=True)
+        self.tracer_mngr.update_vel(action)
         
          
         if self.env_cfg["visualize_target"]:
@@ -171,8 +173,7 @@ class ClothTransportEnv:
             self.target = None
 
         self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.env_cfg["visualize_target"]) 
-        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.rl_cfg['n_agents'])
-
+        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.rl_cfg['n_agents'], num_envs=self.rl_cfg['n_env'])
         
     def _add_camera(self):
         self.camera = []
@@ -199,7 +200,18 @@ class ClothTransportEnv:
         
 
     def _eval_env(self):
-        self.env_bounds = [-50, 50, -50, 50]
+        MIN_OBSTACLES = 1
+        MAX_OBSTACLES = 5
+        X_BOUNDARY = 50
+        Y_BOUNDARY = 50
+        OBSTACLES_RADIUS_RANGE = [0.2, 5] #from 20 cm to 5 meters 
+        
+        self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
+        self.num_obstacles = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
+        self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
+        self.info['env_bounds'] = self.env_bounds
+        self.info['num_obstacles'] = self.num_obstacles
+        self.info['obstacles_radius_range'] = self.env_obstacle_radius_range
 
     def _training_env(self): 
         MIN_OBSTACLES = 1
@@ -241,98 +253,80 @@ class ClothTransportEnv:
         # )
 
         
-        
-
-    def _move_tracer(self,move=True): #TODO: pass this function to tracerManager
-        if move:
-            linear_vel = -50.0
-            angular_vel = 0 #[50.0,50, -50,-50]
-            # # tracer_wheels_vel=np.array([vel, vel, vel, vel])
-            # tracer_wheels_vel=np.array([vel, vel, vel, vel])
-            # tracer_wheels_vel= np.vstack((tracer_wheels_vel,-tracer_wheels_vel))
-            env_id = np.array([0])   # the velociyt that corresponds to each environment 
-            velocity =self.tracer_mngr.tracers[0].calc_wheel_velocities(linear_vel,angular_vel)
-            # vel =np.vstack([velocity,-velocity])
-            vel =velocity
-        
-            for agent_idx in range(self.tracer_mngr.info["num_tracers"]):
-                self.tracer_mngr.tracers[agent_idx].agent.control_dofs_velocity(
-                        # Minus sign is a hack to achieve forward motion
-                        # Probably wheel joint should be rotated to fix this
-                        vel, #TODO: vectorize this so it outputs all the velocities of the agents for all envs
-                        dofs_idx_local=self.tracer_mngr.tracers[agent_idx].dofs_idx,
-                        envs_idx=env_id
-                )
-
-            
-
-
+  
     def _resample_obstacles(self, envs_idx, init=False):
-        min_x, max_x, min_y, max_y = self.env_bounds
-        robot_positions = torch.tensor(np.repeat(self.tracer_mngr.info["positions"][np.newaxis, :, :], self.num_envs, axis=0),device=gs.device,dtype=gs.tc_float)
 
         if init:
             min_obs_r, max_obs_r = self.env_obstacle_radius_range
             rand_range = max_obs_r - min_obs_r
             self.obstacle_radii = torch.rand(self.num_envs, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r
-        
+            self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float)
+
+        min_x, max_x, min_y, max_y = self.env_bounds
+
         placed_count = torch.zeros(envs_idx.numel(), dtype=torch.long, device=gs.device)
+        needs_placement = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
         
         max_attempts = self.num_obstacles * 100 
         attempt_count = 0
         
-        while torch.any(placed_count < self.num_obstacles) and attempt_count < max_attempts:
+        while torch.any(needs_placement) and attempt_count < max_attempts:
             attempt_count += 1
             
-            envs_to_fill = (placed_count < self.num_obstacles).nonzero(as_tuple=True)[0]
-            num_candidates = len(envs_to_fill)
+            local_indices_to_fill = needs_placement.nonzero(as_tuple=True)[0]
+            num_candidates = local_indices_to_fill.numel()
             
             if num_candidates == 0:
                 break
+
+            global_indices_to_fill = envs_idx[local_indices_to_fill]
                 
             rand_x = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x
             rand_y = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y
-            candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)*5], dim=1).unsqueeze(1) # Shape [num_candidates, 1, 3]
+            candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)*self.MIN_HEIGHT_OBSTACLE_INIT], dim=1).unsqueeze(1) # Shape [num_candidates, 1, 3]
 
-            candidate_radii_indices = placed_count[envs_to_fill]
-            candidate_radii = self.obstacle_radii[envs_to_fill, candidate_radii_indices] # Shape [num_candidates]
+            target_obs_idx = placed_count[local_indices_to_fill]
+            candidate_radii = self.obstacle_radii[global_indices_to_fill, target_obs_idx] # Shape [num_candidates]
             
-            # B. Check Collisions (Vectorized)
+            current_robot_pos = self.tracer_mngr.positions[global_indices_to_fill]
 
-            # 🌟 NEW: Calculate the minimum required squared distance for each candidate
-            # Required separation is (robot_radius + candidate_radius)**2
-            # We need to reshape candidate_radii to [num_candidates, 1] to broadcast against robots [num_candidates, num_robots]
+            min_dist_sq_robot = (Tracer.radius + candidate_radii.unsqueeze(1))**2 
+            distance_sq_robot = torch.sum((current_robot_pos - candidate_pos)**2, dim=-1) 
+            collides_robot = torch.any(distance_sq_robot < min_dist_sq_robot, dim=1)          
             
-            # [num_candidates, 1] + [num_candidates, num_robots] (robot_radius broadcasts)
-            required_separation = (Tracer.radius + candidate_radii.unsqueeze(1))**2
+            current_obs_pos = self.obstacle_pos[global_indices_to_fill]
+            current_obs_radii = self.obstacle_radii[global_indices_to_fill]
             
-            # Select the relevant robot positions 
-            current_robot_pos = robot_positions[envs_to_fill] # Shape: [num_candidates, num_robots, 3]
+            # Required separation: (obs_radius + candidate_radius)^2
+            # current_obs_radii: [num_candidates, num_obstacles]
+            # candidate_radii.unsqueeze(1): [num_candidates, 1]
+            min_dist_sq_obs = (current_obs_radii + candidate_radii.unsqueeze(1))**2 
+            distance_sq_obs = torch.sum((current_obs_pos - candidate_pos)**2, dim=-1)
             
-            # Calculate squared distance between candidate and all robots
-            distance_sq = torch.sum((current_robot_pos - candidate_pos)**2, dim=-1) # Shape [num_candidates, num_robots]
+            collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
             
-            # Collision check: Check if distance_sq < required_separation (element-wise check)
-            collides = torch.any(distance_sq < required_separation, dim=1) # Shape [num_candidates]
+            collides_final = collides_robot | collides_obstacle 
+        
+            safe_candidate_indices = (~collides_final).nonzero(as_tuple=True)[0]
             
-            # C. Place Safe Candidates
-            
-            safe_candidates = candidate_pos[~collides]
-            safe_envs_indices = envs_to_fill[~collides]
-            num_safe = safe_candidates.shape[0]
-            
-            if num_safe > 0:
-                # Place one obstacle at a time
-                for i in range(num_safe):
-                    env_idx = safe_envs_indices[i].item()
-                    start_obs_idx = placed_count[env_idx].item()
-                    
-                    # Place the position into the final tensor
-                    obs_pos[env_idx, start_obs_idx, :] = safe_candidates[i, 0, :]
-                    placed_count[env_idx] += 1
-                        
-        if torch.any(placed_count < self.num_obstacles):
+            if safe_candidate_indices.numel() > 0:
+                succeeded_global_indices = global_indices_to_fill[safe_candidate_indices]
+                succeeded_local_indices = local_indices_to_fill[safe_candidate_indices]
+                succeeded_obs_indices = target_obs_idx[safe_candidate_indices]
+
+                self.obstacle_pos[succeeded_global_indices, succeeded_obs_indices] = candidate_pos[safe_candidate_indices, 0]
+                placed_count[succeeded_local_indices] += 1
+                
+                # Check if an environment is now full
+                is_full = placed_count >= self.num_obstacles
+                needs_placement[is_full] = False
+
+        if torch.any(needs_placement):
             self.logger.warning(f"\U000026A0: Could only place {placed_count.min().item()} out of {self.num_obstacles} obstacles in some environments after {max_attempts} attempts.")
+
+    def _repositon_obstacle_entities(self):
+        for i in range(self.num_obstacles):
+            self.obstacles[i].set_pos(self.obstacle_pos[:,i,:], zero_velocity=True)
         
 
     def _resample_target(self, envs_idx):
@@ -340,7 +334,6 @@ class ClothTransportEnv:
         min_dist_sq_robot = (Tracer.radius + self.GOAL_RADIUS)**2
         
         needs_goal = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
-        robot_positions = torch.tensor(np.repeat(self.tracer_mngr.info["positions"][np.newaxis, :, :], self.num_envs, axis=0),device=gs.device,dtype=gs.tc_float)
 
         max_attempts = 1000 
         attempt_count = 0
@@ -364,8 +357,8 @@ class ClothTransportEnv:
             # B. Check Collisions (Robots and Obstacles)
             
             # Slicing the relevant robot/obstacle data using the global indices
-            current_robot_pos = robot_positions[global_indices_to_fill] 
-            current_obs_pos = self.obs_pos[global_indices_to_fill] 
+            current_robot_pos = self.tracer_mngr.positions[global_indices_to_fill] 
+            current_obs_pos = self.obstacle_pos[global_indices_to_fill] 
             current_obs_radii = self.obstacle_radii[global_indices_to_fill] 
             
             # --- Check Robots ---
@@ -407,7 +400,7 @@ class ClothTransportEnv:
         self.obstacles = []
         for i in range(self.num_obstacles):
             self.obstacles.append(self.scene.add_entity(
-                    morph=gs.morphs.Cylinder(pos=self.obs_pos[0,i].cpu().numpy(),
+                    morph=gs.morphs.Cylinder(pos=self.obstacle_pos[0,i].cpu().numpy(),
                                     visualization=self.env_cfg["visualize_target"],
                                     height=5,
                                     radius=self.obstacle_radii[0,i].cpu().numpy()),

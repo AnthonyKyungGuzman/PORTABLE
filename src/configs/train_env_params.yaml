@@ -16,6 +16,8 @@ sim:
   cam_fov: 30 
   cam_res: [1280, 720]
   max_FPS: 60
+  cam_pos: [15.0, 0.0, 5.0]
+  cam_lookat: [0.0, 0.0, 0.0]
 
   show_viewer: True # parameter also passed as arg and overrides this value
 
@@ -24,6 +26,8 @@ entities:
     record: False
     render: False
     filename: 'video'
+    pos: [[-90, -20, 10], [-95, 0, 10], [-80, 0.0, 5]]
+    lookat: [[-95, 0, 0.5], [-95, 0, 0.5], [-95, 0, 0.5]]
   cloth:
     n_cloths: 1 # max number of cloths (NOT WROKING simulator can't have heterogenous simulations)
     rho: 3 #max rho value kg/m^2
@@ -35,7 +39,7 @@ rl:
   n_actions: 2
   n_states: 50
   n_agents: 4
-  n_env: 2
+  n_env: 3
   episode_length: 30 #in seconds
 
   

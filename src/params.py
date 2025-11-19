@@ -1,5 +1,18 @@
 import yaml
 import pickle
+import argparse
+from utils import parse_bool
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-e", "--exp_name", type=str, default="cloth_transport")
+    parser.add_argument("-v", "--vis", type=parse_bool, default='default')
+    parser.add_argument("-t", "--eval", action="store_true", default=False)
+    parser.add_argument("-l", "--log_level",type=str, default=-1) 
+    parser.add_argument("-p", "--params",type=str, default="env.yaml")
+    parser.add_argument("-pick", "--pickle_file",type=str, default="none") #input the folder name where the pickle file is located
+
+    return parser.parse_args()
 
 
 def setup_config(args, logger):

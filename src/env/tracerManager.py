@@ -7,19 +7,24 @@ import numpy as np
 class TracerManager():
     min_separation = 0.2 #minimum space between tracers
 
-    def __init__(self,scene, cloth_info, logger, num_tracers):
+    def __init__(self,scene, cloth_info, logger, num_tracers, num_envs):
         self.tracers = []
         self.info = {}
         self.info["num_tracers"] = num_tracers
         self.info["cloth_info"] = cloth_info 
+        self.info["num_envs"] = num_envs
+        self.info["envs_idx"] = torch.arange(self.info["num_envs"],device=gs.device, dtype=gs.tc_float)
         self._generate_tracers(scene, logger)
     
     def _generate_tracers(self, scene, logger):
         positions = self._get_tracers_init_position(logger)
         self.info["num_tracers"] = len(positions)
         self.info["positions"] = positions
+        self.positions = torch.tensor(np.repeat(self.info["positions"][np.newaxis, :, :], self.info["num_envs"], axis=0),device=gs.device,dtype=gs.tc_float)
         for i in range(self.info["num_tracers"]):
             self.tracers.append(Tracer(scene, positions[i]))
+     
+
 
 
     def _get_tracers_init_position(self,logger):
@@ -145,6 +150,19 @@ class TracerManager():
             tracer_pos.append(torch.tensor(self.tracers[agent_idx].agent.get_links_pos(links_idx_local=sphere_link_id.idx_local).cpu().squeeze().numpy(),device=gs.device, dtype=gs.tc_float))
         return tracer_pos
 
+    def _calc_batched_wheel_velocites(self, vel):
+        linear_vel, angular_vel = vel[:,:,0], vel[:,:,1]
+        right_vel = linear_vel + (angular_vel*Tracer.WHEEL_FACTOR)
+        left_vel =  linear_vel - (angular_vel*Tracer.WHEEL_FACTOR)
 
-    def move_tracers(self,vel): #TODO: pass env function here
-        pass
+        return torch.stack([right_vel,right_vel,left_vel,left_vel],dim=-1)
+
+
+    def update_vel(self, vel):
+        batched_vel = self._calc_batched_wheel_velocites(vel)
+        for agent_idx in range(self.info["num_tracers"]):
+            self.tracers[agent_idx].agent.control_dofs_velocity(
+                    batched_vel[:,agent_idx,:], 
+                    dofs_idx_local=self.tracers[agent_idx].dofs_idx,
+                    envs_idx=self.info["envs_idx"] 
+            )

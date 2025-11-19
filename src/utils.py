@@ -7,6 +7,10 @@ import shutil
 TRAINING_STR = "Training \U0001F3CB"
 EVAL_STR = "Eval \U0001F575"
 
+def parse_bool(s):
+    return {'true': True, 'false': False, 'default':-1 }[s.lower()]
+
+
 def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, backup_count=3):
     """
     Sets up a logger that writes both to console and to a rotating file.

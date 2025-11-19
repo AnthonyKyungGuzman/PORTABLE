@@ -11,6 +11,7 @@ class Tracer():
     radius = 0.70 #Radius of the tracer to avoid collision (rho_safe) of the paper
     # joint_names = ['left_wheel',  'right_wheel', 'fl_castor_wheel', 'fr_castor_wheel', 'rr_castor_wheel', 'rl_castor_wheel', 'fl_wheel', 'fr_wheel', 'rr_wheel', 'rl_wheel']
     joint_names = ['fl_wheel', 'rl_wheel', 'fr_wheel', 'rr_wheel'] #TODO: get joint names from URDF
+    WHEEL_FACTOR = wheel_distance / 2
 
     def __init__(self, scene, position=(0.0, 0.0, z_starting_value)):
         self.info={}
@@ -27,8 +28,8 @@ class Tracer():
 
 
     def calc_wheel_velocities(self,linear_vel, angular_vel):
-        right_vel = linear_vel + (angular_vel*self.wheel_distance)/2
-        left_vel =  linear_vel - (angular_vel*self.wheel_distance)/2
+        right_vel = linear_vel + (angular_vel*self.WHEEL_FACTOR)
+        left_vel =  linear_vel - (angular_vel*self.WHEEL_FACTOR)
         
         return np.array([left_vel]*2 + [right_vel]*2)
 

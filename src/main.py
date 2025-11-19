@@ -1,20 +1,12 @@
-import argparse
 from eval import eval
 from train import train
 from utils import getLogger
-from params import setup_config
+from params import parse_args, setup_config
 import genesis as gs
 
-parser = argparse.ArgumentParser()
-parser.add_argument("-e", "--exp_name", type=str, default="cloth_transport")
-parser.add_argument("-v", "--vis", action="store_true", default=-1)
-parser.add_argument("-t", "--eval", action="store_true", default=False)
-parser.add_argument("-l", "--log_level",type=str, default=-1) 
-parser.add_argument("-p", "--params",type=str, default="env.yaml")
-parser.add_argument("-pick", "--pickle_file",type=str, default="none")
 
-def main():
-    args = parser.parse_args()
+
+def main(args):
 
     logger = getLogger(args)
 
@@ -26,7 +18,7 @@ def main():
             logging_level       = env_cfg['sim']['logging_level'],
             backend             = gs.gpu if env_cfg['sim']['backend'] == "gpu" else gs.cpu,
             logger_verbose_time = env_cfg['sim']['logger_verbose_time']
-        )
+            )
 
 
     if args.eval:
@@ -43,4 +35,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(parse_args())
