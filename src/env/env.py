@@ -57,9 +57,9 @@ class ClothTransportEnv:
         else:
             self._training_env()
 
-        self._generate_obstacles()
-        self._generate_goal()
-        
+        self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float)
+
+        self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)        
         self._add_obstacle_entities()
 
         
@@ -68,7 +68,7 @@ class ClothTransportEnv:
 
         # # build scene
         # self.scene.build(n_envs=self.num_envs,env_spacing=(5,5)) #compile_kernels=True
-        
+        self.commands = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float)
 
         # # # prepare reward functions and multiply reward scales by dt
         # # self.reward_functions, self.episode_sums = dict(), dict()
@@ -88,8 +88,9 @@ class ClothTransportEnv:
 
         # self.i = -1
         # self.max = False
-        self.reset()
+        
         self._pre_run_setup()
+        self.reset()
 
         #TODO: reset function to randomize position of cloth, tracers and obstacles
      
@@ -108,7 +109,15 @@ class ClothTransportEnv:
 
     
     def reset(self):
-        pass
+        self._reset_idx(torch.arange(self.num_envs, device=gs.device))
+
+
+    def _reset_idx(self, envs_idx):
+        if len(envs_idx) == 0:
+            return
+        
+        self._resample_obstacles(envs_idx)
+        self._resample_target(envs_idx)
 
 
 
@@ -258,70 +267,35 @@ class ClothTransportEnv:
             
 
 
-    def _generate_obstacles(self):
-        """
-        Generates obstacle positions, avoiding collision with batched robot formations,
-        where each obstacle has a unique, randomly generated radius.
-        
-        Args:
-            num_envs (int): The number of parallel environments (batch size).
-            num_obstacles (int): The number of obstacles to place in *each* environment.
-            robot_positions (torch.Tensor): Positions of all robots. Shape [num_envs, num_robots, 3].
-            robot_radius (float): Effective collision radius of the robots.
-            obstacle_radius (float): Effective collision radius of the obstacles.
-            env_bounds (tuple): (min_x, max_x, min_y, max_y) defining the generation area.
-            device (torch.device): Tensor device (e.g., 'cuda', 'cpu').
-            dtype (torch.dtype): Tensor data type (e.g., torch.float32).
-            obstacle_radius_range (tuple): (min_radius, max_radius) for obstacle generation.
-            ...
-
-        Returns:
-            torch.Tensor: Safe obstacle positions. Shape [num_envs, num_obstacles, 3].
-        """
-        
-        # --- 1. Setup Parameters and Radii Generation ---
+    def _resample_obstacles(self, envs_idx, init=False):
         min_x, max_x, min_y, max_y = self.env_bounds
-        min_obs_r, max_obs_r = self.env_obstacle_radius_range
-
         robot_positions = torch.tensor(np.repeat(self.tracer_mngr.info["positions"][np.newaxis, :, :], self.num_envs, axis=0),device=gs.device,dtype=gs.tc_float)
-                
-        # 🌟 NEW: Generate a unique radius for EVERY potential obstacle slot
-        # Shape: [num_envs, num_obstacles]
-        rand_range = max_obs_r - min_obs_r
-        obstacle_radii = torch.rand(self.num_envs, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r
+
+        if init:
+            min_obs_r, max_obs_r = self.env_obstacle_radius_range
+            rand_range = max_obs_r - min_obs_r
+            self.obstacle_radii = torch.rand(self.num_envs, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r
         
-        # Array to store the final, safe obstacle positions
-        obs_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float)
+        placed_count = torch.zeros(envs_idx.numel(), dtype=torch.long, device=gs.device)
         
-        # Tensor to track how many obstacles have been placed in each environment
-        placed_count = torch.zeros(self.num_envs, dtype=torch.long, device=gs.device)
-        
-        # --- 2. Iterative Placement ---
         max_attempts = self.num_obstacles * 100 
         attempt_count = 0
         
         while torch.any(placed_count < self.num_obstacles) and attempt_count < max_attempts:
             attempt_count += 1
             
-            # A. Identify environments that still need obstacles
             envs_to_fill = (placed_count < self.num_obstacles).nonzero(as_tuple=True)[0]
             num_candidates = len(envs_to_fill)
             
             if num_candidates == 0:
                 break
                 
-            # Generate random X and Y positions
             rand_x = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x
             rand_y = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y
             candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)*5], dim=1).unsqueeze(1) # Shape [num_candidates, 1, 3]
 
-            # 🌟 NEW: Get the radius for the *next* obstacle slot in each environment
-            # The index for the required radius is placed_count[envs_to_fill]
             candidate_radii_indices = placed_count[envs_to_fill]
-            
-            # We need the radii corresponding to the specific (env, obstacle) slot we're trying to fill
-            # This is a gather operation: obstacle_radii[env_idx, obs_idx]
-            candidate_radii = obstacle_radii[envs_to_fill, candidate_radii_indices] # Shape [num_candidates]
+            candidate_radii = self.obstacle_radii[envs_to_fill, candidate_radii_indices] # Shape [num_candidates]
             
             # B. Check Collisions (Vectorized)
 
@@ -360,110 +334,72 @@ class ClothTransportEnv:
         if torch.any(placed_count < self.num_obstacles):
             self.logger.warning(f"\U000026A0: Could only place {placed_count.min().item()} out of {self.num_obstacles} obstacles in some environments after {max_attempts} attempts.")
         
-        self.obs_pos = obs_pos
-        self.obstacle_radii = obstacle_radii
-        # self.info["obs_pos"] = self.obs_pos
-        # self.info["obstacle_radii"] = self.obstacle_radii
 
-
-    def _generate_goal(self):
-        """
-        Generates a single goal position for each environment, avoiding collision 
-        with robots and existing obstacles.
-
-        Args:
-            ... (Inputs similar to obstacle generation)
-            obstacle_radii (torch.Tensor): Radii of ALL existing obstacles. Shape [num_envs, num_obstacles].
-
-        Returns:
-            torch.Tensor: Safe goal positions. Shape [num_envs, 1, 3].
-        """
-        
+    def _resample_target(self, envs_idx):
         min_x, max_x, min_y, max_y = self.env_bounds
-        
-        # Required distance squared for robot-goal and obstacle-goal checks
         min_dist_sq_robot = (Tracer.radius + self.GOAL_RADIUS)**2
         
-        num_obstacles = self.obs_pos.shape[1]
-        
-        # Array to store the final, safe goal position for each environment
-        goal_pos = torch.zeros((self.num_envs, 1, 3), device=gs.device, dtype=gs.tc_float)
-        
-        # Tensor to track which environments still need a goal
-        needs_goal = torch.ones(self.num_envs, dtype=torch.bool, device=gs.device)
-
+        needs_goal = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
         robot_positions = torch.tensor(np.repeat(self.tracer_mngr.info["positions"][np.newaxis, :, :], self.num_envs, axis=0),device=gs.device,dtype=gs.tc_float)
-        
-        max_attempts = 1000 # Higher safety limit since we're generating only one point
+
+        max_attempts = 1000 
         attempt_count = 0
         
         while torch.any(needs_goal) and attempt_count < max_attempts:
             attempt_count += 1
-            
-            # A. Identify environments and generate candidates
-            envs_to_fill = needs_goal.nonzero(as_tuple=True)[0]
-            num_candidates = len(envs_to_fill)
+            sub_indices_to_fill = needs_goal.nonzero(as_tuple=True)[0]
+            num_candidates = sub_indices_to_fill.numel()
             
             if num_candidates == 0:
                 break
                 
-            # Generate random X and Y coordinates (Shape: [num_candidates, 1])
-            rand_x = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x
-            rand_y = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y
+            # Get the global indices corresponding to the candidates
+            global_indices_to_fill = envs_idx[sub_indices_to_fill]
+                
+            # A. Generate candidates (random X and Y)
+            rand_x = torch.rand(num_candidates,1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x
+            rand_y = torch.rand(num_candidates,1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y
+            candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)], dim=1).unsqueeze(1) # [num_candidates, 3]
             
-            # Candidate position (Shape: [num_candidates, 1, 3])
-            candidate_pos = torch.cat([rand_x, rand_y, torch.zeros_like(rand_x)], dim=1).unsqueeze(1)
+            # B. Check Collisions (Robots and Obstacles)
             
-            # B. Collision Check (Robots)
+            # Slicing the relevant robot/obstacle data using the global indices
+            current_robot_pos = robot_positions[global_indices_to_fill] 
+            current_obs_pos = self.obs_pos[global_indices_to_fill] 
+            current_obs_radii = self.obstacle_radii[global_indices_to_fill] 
             
-            current_robot_pos = robot_positions[envs_to_fill] # Shape: [num_candidates, num_robots, 3]
-            
-            # Squared distance between candidate and all robots
-            distance_sq_robot = torch.sum((current_robot_pos - candidate_pos)**2, dim=-1) # [num_candidates, num_robots]
-            
-            # Collision check: True if it collides with ANY robot
-            collides_robot = torch.any(distance_sq_robot < min_dist_sq_robot, dim=1) # [num_candidates]
-            
-            # C. Collision Check (Obstacles)
-            
-            current_obs_pos = self.obs_pos[envs_to_fill] # Shape: [num_candidates, num_obstacles, 3]
-            current_obs_radii = self.obstacle_radii[envs_to_fill] # Shape: [num_candidates, num_obstacles]
-            
-            # Required separation: (obstacle_radius + goal_radius)^2
-            # current_obs_radii.unsqueeze(1) -> [num_candidates, 1, num_obstacles]
-            # min_dist_sq_obs: [num_candidates, num_obstacles]
-            min_dist_sq_obs = (current_obs_radii + self.GOAL_RADIUS)**2
-            
-            # Squared distance between candidate and all obstacles
-            distance_sq_obs = torch.sum((current_obs_pos - candidate_pos)**2, dim=-1) # [num_candidates, num_obstacles]
+            # --- Check Robots ---
+            distance_sq_robot = torch.sum((current_robot_pos - candidate_pos)**2, dim=-1)
+            collides_robot = torch.any(distance_sq_robot < min_dist_sq_robot, dim=1)
 
-            # Collision check: True if it collides with ANY obstacle
-            collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1) # [num_candidates]
+            # --- Check Obstacles ---
+            min_dist_sq_obs = (current_obs_radii + self.GOAL_RADIUS)**2
+            distance_sq_obs = torch.sum((current_obs_pos - candidate_pos)**2, dim=-1)
+            collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
             
-            # D. Combined Check and Placement
-            
-            # True if it collides with EITHER robots OR obstacles
+            # C. Combined Check and Placement
             collides_final = collides_robot | collides_obstacle 
             
-            # Get the indices of the candidates that ARE SAFE
+            # Indices in the candidate batch that ARE SAFE
             safe_candidates_indices = (~collides_final).nonzero(as_tuple=True)[0]
             
             if safe_candidates_indices.numel() > 0:
-                # Indices in the batch (envs_to_fill) that succeeded
-                succeeded_envs_indices = envs_to_fill[safe_candidates_indices]
+                # Get the indices *in the global batch* that succeeded
+                succeeded_global_indices = global_indices_to_fill[safe_candidates_indices]
                 
-                # Place the safe goal positions
-                goal_pos[succeeded_envs_indices] = candidate_pos[safe_candidates_indices]
+                # Place the safe goal positions into the final output tensor
+                self.commands[succeeded_global_indices] = candidate_pos[safe_candidates_indices].squeeze(1)
                 
-                # Mark these environments as done
-                needs_goal[succeeded_envs_indices] = False
+                # Mark these environments as done in the local tracking tensor
+                # We use the local index mapping: needs_goal[sub_indices_to_fill[safe_candidates_indices]]
+                succeeded_local_indices = sub_indices_to_fill[safe_candidates_indices]
+                needs_goal[succeeded_local_indices] = False
                 
-        # Check for failure to place a goal
+        # Check for failure
         if torch.any(needs_goal):
-            unplaced_envs = needs_goal.nonzero(as_tuple=True)[0].tolist()
-            self.logger.warning(f"\U000026A0: Failed to place goals in environments: {unplaced_envs} after {max_attempts} attempts. Check environment crowding.")
-            
-        self.commands = goal_pos.squeeze(1)
+            failed_local_indices = needs_goal.nonzero(as_tuple=True)[0]
+            failed_global_indices = envs_idx[failed_local_indices].tolist()
+            self.logger.warning(f"\U000026A0: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
 
 
 
