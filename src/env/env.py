@@ -6,11 +6,16 @@ from env.tracerManager import TracerManager
 from env.clothManager import ClothManager
 from env.tracer.tracer import Tracer
 
+from genesis.engine.simulator import Simulator
+from genesis.engine.solvers.rigid.collider_decomp import Collider
+from genesis.engine.solvers.rigid.rigid_solver_decomp import RigidSolver
+
 
 
 class ClothTransportEnv:
     GOAL_RADIUS=0.1 #in cm
     MIN_HEIGHT_OBSTACLE_INIT = 3 #if obstacles not initialized at minimum this height objects bounce and go away
+    COLLISION_THRESHOLD = 0.01
     def __init__(self, env_cfg, logger, show_viewer=False, eval_mode=False):
 
         self.env_cfg = env_cfg['sim']
@@ -60,10 +65,35 @@ class ClothTransportEnv:
 
         self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)        
         self._add_obstacle_entities()
-
         
         self.scene.build(n_envs=self.num_envs)
-                 
+
+        self.collision_detector = self.scene.rigid_solver.collider
+
+     
+       
+        # avatar_options: AvatarOptions,
+        # mpm_options: MPMOptions,
+        # sph_options: SPHOptions,
+        # fem_options: FEMOptions,
+        # sf_options: SFOptions,
+        # pbd_options: PBDOptions,
+
+
+        # self.simulator = Simulator(scene=self.scene, options=gs.options.SimOptions(dt=self.dt, substeps=self.env_cfg['dt_substeps']),
+        #                            coupler_options =gs.options.BaseCouplerOptions(), tool_options=gs.options.ToolOptions(),
+        #                             rigid_options=gs.options.RigidOptions(dt=self.dt,
+        #                                                                                                     constraint_solver=gs.constraint_solver.Newton,
+        #                                                                                                     enable_collision=True,
+        #                                                                                                     enable_joint_limit=True,
+        #                                                                                                     ),
+        #                             avatar_options=gs.options.AvatarOptions())
+        # self.rigid_solver = RigidSolver(scene=self.scene,sim=self.simulator,options=gs.options.RigidOptions(dt=self.dt,
+        #                                                                                                     constraint_solver=gs.constraint_solver.Newton,
+        #                                                                                                     enable_collision=True,
+        #                                                                                                     enable_joint_limit=True,
+        #                                                                                                     ))         
+        # self.collision_detector= Collider(self.rigid_solver)
 
         # # build scene
         # self.scene.build(n_envs=self.num_envs,env_spacing=(5,5)) #compile_kernels=True
@@ -95,23 +125,22 @@ class ClothTransportEnv:
      
     def _pre_run_setup(self):
         #Function to wait for the objects to follow the physics and settle down before the simulation starts
-        if self.env_cfg["visualize_target"]:  
-            self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
-            self.cloth.fix_cloth_particles(tracer_mngr=self.tracer_mngr)
+        #TODO: return this
+        # if self.env_cfg["visualize_target"]:  
+        #     self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
+        #     self.cloth.fix_cloth_particles(tracer_mngr=self.tracer_mngr)
 
         load_env_time = 1/(self.dt*10)
         for i in range(int(load_env_time)):
             if self.env_cfg["visualize_target"]:  
                 self.target.set_pos(self.commands, zero_velocity=True)
-                self.cloth.update_motion(tracer_mng=self.tracer_mngr)                
+                # self.cloth.update_motion(tracer_mng=self.tracer_mngr)                
             self.scene.step()
 
     
     def reset(self):
         self._reset_idx(torch.arange(self.num_envs, device=gs.device))
         self._repositon_obstacle_entities()
-
-
 
     def _reset_idx(self, envs_idx):
         if len(envs_idx) == 0:
@@ -121,15 +150,14 @@ class ClothTransportEnv:
         self._resample_target(envs_idx)
 
 
-
     def step(self, action):
-
+        self._get_collisions()
         
         self.tracer_mngr.update_vel(action)
         
-         
+
         if self.env_cfg["visualize_target"]:
-            self.cloth.update_motion(tracer_mng=self.tracer_mngr)
+            # self.cloth.update_motion(tracer_mng=self.tracer_mngr)
             self.target.set_pos(self.commands, zero_velocity=True)
         self.scene.step()
 
@@ -172,7 +200,7 @@ class ClothTransportEnv:
         else:
             self.target = None
 
-        self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.env_cfg["visualize_target"]) 
+        self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=False) #self.env_cfg["visualize_target"])  #TODO: return this
         self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.rl_cfg['n_agents'], num_envs=self.rl_cfg['n_env'])
         
     def _add_camera(self):
@@ -215,22 +243,22 @@ class ClothTransportEnv:
 
     def _training_env(self): 
         MIN_OBSTACLES = 1
-        MAX_OBSTACLES = 5
+        MAX_OBSTACLES = 4
         X_BOUNDARY = 50
         Y_BOUNDARY = 50
         OBSTACLES_RADIUS_RANGE = [0.2, 5] #from 20 cm to 5 meters 
         
         self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
-        self.num_obstacles = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
+        self.num_obstacles = 5#int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
         self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
         self.info['env_bounds'] = self.env_bounds
         self.info['num_obstacles'] = self.num_obstacles
         self.info['obstacles_radius_range'] = self.env_obstacle_radius_range
 
-        # #Wall to delimit simulation
-        # self.env_wall_box_size = (200,2,5) 
-        # self.scene.add_entity(
-        #     morph=gs.morphs.Box(pos=(0,100,5),
+        #Wall to delimit simulation
+        # self.env_wall_box_size = (2,4,5) 
+        # self.box = self.scene.add_entity(
+        #     morph=gs.morphs.Box(pos=(-3,0,3),
         #                         size=self.env_wall_box_size,
         #                         visualization=self.env_cfg["visualize_target"]),
         # )
@@ -259,8 +287,8 @@ class ClothTransportEnv:
         if init:
             min_obs_r, max_obs_r = self.env_obstacle_radius_range
             rand_range = max_obs_r - min_obs_r
-            self.obstacle_radii = torch.rand(self.num_envs, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r
-            self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float)
+            self.obstacle_radii = (torch.rand(1, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r).repeat(self.num_envs,1)
+            self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float) 
 
         min_x, max_x, min_y, max_y = self.env_bounds
 
@@ -405,3 +433,28 @@ class ClothTransportEnv:
                                     height=5,
                                     radius=self.obstacle_radii[0,i].cpu().numpy()),
             ))
+
+    def _get_tracer_obstacle_distance(self):
+        obstacles_pos_xy = self.obstacle_pos[..., :2] 
+        rover_positions = self.tracer_mngr.get_tracers_pos(to_tensor=True)
+        rover_positions = rover_positions[..., :2]
+        rovers_expanded = rover_positions.unsqueeze(2)
+        obs_expanded = obstacles_pos_xy.unsqueeze(1) 
+        difference = rovers_expanded - obs_expanded
+        distance_sq = torch.sum(difference**2, dim=-1)
+        distances = torch.sqrt(distance_sq)
+
+        obstacle_radii_expanded = self.obstacle_radii.unsqueeze(1)
+        radii_distances = self.tracer_mngr.TRACERS_RADII + obstacle_radii_expanded
+        distances = distances - radii_distances
+
+        
+        return distances
+
+
+    def _get_collisions(self):
+        distances = self._get_tracer_obstacle_distance()
+        collision_mask = distances <= self.COLLISION_THRESHOLD 
+        if torch.any(collision_mask):
+            collision_indices = collision_mask.nonzero(as_tuple=False)
+            self.logger.warning(f"\U000026A0: Collision detected in at least one environment! in {collision_indices}")        

@@ -20,7 +20,8 @@ def train(env_cfg, rl_cfg, logger):
     # logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
     action = torch.zeros((env_cfg['rl']['n_env'], env.tracer_mngr.info["num_tracers"], 2 ),device=gs.device, dtype=gs.tc_float)
     action[0,:,0] = -50
-    for i in tqdm(range(100)):
+    action[0,:,1] = 0
+    for i in tqdm(range(300)):
         env.step(action)
 
     env.stop_recording()

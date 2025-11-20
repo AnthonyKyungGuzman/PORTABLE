@@ -3,7 +3,7 @@ from train import train
 from utils import getLogger
 from params import parse_args, setup_config
 import genesis as gs
-
+import torch
 
 
 def main(args):
@@ -19,7 +19,8 @@ def main(args):
             backend             = gs.gpu if env_cfg['sim']['backend'] == "gpu" else gs.cpu,
             logger_verbose_time = env_cfg['sim']['logger_verbose_time']
             )
-
+    
+    torch.manual_seed(env_cfg['sim']['seed'])
 
     if args.eval:
         eval(env_cfg, rl_cfg, logger)

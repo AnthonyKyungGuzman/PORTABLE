@@ -6,6 +6,7 @@ import numpy as np
 
 class TracerManager():
     min_separation = 0.2 #minimum space between tracers
+    
 
     def __init__(self,scene, cloth_info, logger, num_tracers, num_envs):
         self.tracers = []
@@ -15,6 +16,8 @@ class TracerManager():
         self.info["num_envs"] = num_envs
         self.info["envs_idx"] = torch.arange(self.info["num_envs"],device=gs.device, dtype=gs.tc_float)
         self._generate_tracers(scene, logger)
+        self.TRACERS_RADII = torch.zeros((self.info["num_envs"],self.info["num_tracers"],1),device=gs.device,dtype=gs.tc_float)
+        self.TRACERS_RADII[:,:,0] = Tracer.radius
     
     def _generate_tracers(self, scene, logger):
         positions = self._get_tracers_init_position(logger)
@@ -24,9 +27,6 @@ class TracerManager():
         for i in range(self.info["num_tracers"]):
             self.tracers.append(Tracer(scene, positions[i]))
      
-
-
-
     def _get_tracers_init_position(self,logger):
         tracers_pos = []
         cloth_pos = self.info["cloth_info"]["position"][0:2]
@@ -143,11 +143,17 @@ class TracerManager():
         # Convert the list of positions back to a NumPy array for use
         return np.hstack([np.array(tracers_pos), np.array(Tracer.z_starting_value).repeat(len(tracers_pos),axis=0)[:,None]]) #concatenate z value
     
-    def get_tracers_pos(self):
+    def get_tracers_pos(self, to_tensor=False):
         tracer_pos= [] 
         for agent_idx in range(self.info["num_tracers"]):
             sphere_link_id = self.tracers[agent_idx].agent.get_link('sphere_sheet_holder_link')
             tracer_pos.append(torch.tensor(self.tracers[agent_idx].agent.get_links_pos(links_idx_local=sphere_link_id.idx_local).cpu().squeeze().numpy(),device=gs.device, dtype=gs.tc_float))
+        if to_tensor:
+            tracer_pos = torch.stack(tracer_pos, dim=0)
+            if self.info["num_envs"] == 1:
+                tracer_pos.unsqueeze_(0)
+            else:
+                tracer_pos.transpose_(0, 1)
         return tracer_pos
 
     def _calc_batched_wheel_velocites(self, vel):
@@ -155,8 +161,7 @@ class TracerManager():
         right_vel = linear_vel + (angular_vel*Tracer.WHEEL_FACTOR)
         left_vel =  linear_vel - (angular_vel*Tracer.WHEEL_FACTOR)
 
-        return torch.stack([right_vel,right_vel,left_vel,left_vel],dim=-1)
-
+        return torch.stack([left_vel,left_vel,right_vel,right_vel],dim=-1)
 
     def update_vel(self, vel):
         batched_vel = self._calc_batched_wheel_velocites(vel)
