@@ -5,7 +5,7 @@ import genesis as gs
 
 
 class ClothManager():
-    z_starting_value = 1.2675 #distance to reach the tracers grip
+    z_starting_value = 1.2675 #distance to reach the tracers grip TODO: Get this height from the Tracer URDF file
     dim = [0.5, 0.5] #TODO: get the dimension from .obj
 
     def __init__(self, scene, entities_cfg, display=True, position=(0.0,0.0)): 
@@ -16,8 +16,6 @@ class ClothManager():
         self.info['rho'] = float(entities_cfg['cloth']['rho'] * torch.rand(entities_cfg['cloth']['n_cloths']))
         self.info['scaled_dim'] = self.info['dim']*torch.tensor(self.info['scale'])
         self.info['position'] = (position[0], position[1], self.z_starting_value ) 
-        # self.info['velocity'] = torch.tensor([0,0,0], device=gs.device, dtype=gs.tc_float)
-        # self.info['prev_position'] = torch.tensor([position[0], position[1], self.z_starting_value], device=gs.device, dtype=gs.tc_float)
 
         self.info['corner_particle_pos'] = None
         self.info['prev_corner_particle_pos'] = None

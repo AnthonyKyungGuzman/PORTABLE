@@ -28,9 +28,9 @@ def setup_config(args, logger):
         logger.info(f"{log_mode_str} : Loading yaml param file - {args.params} ")
         env_cfg, rl_cfg = get_cfgs(args)
         pickle.dump([env_cfg, rl_cfg], open(f"{args.log_dir}/{mode_str}_cfgs.pkl", "wb"),)
-        env_cfg['sim']['log_dir'] = args.log_dir
         logger.info(f"{log_mode_str}: Loaded yaml param file \U00002705 - {args.params} ")
 
+    env_cfg['sim']['log_dir'] = args.log_dir
     logger.info(f"{log_mode_str} : Env params - {env_cfg}")
     logger.info(f"{log_mode_str} : RL params - {rl_cfg}")
 

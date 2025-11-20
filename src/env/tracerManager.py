@@ -6,7 +6,6 @@ import numpy as np
 
 class TracerManager():
     min_separation = 0.2 #minimum space between tracers
-    
 
     def __init__(self,scene, cloth_info, logger, num_tracers, num_envs):
         self.tracers = []
@@ -16,8 +15,7 @@ class TracerManager():
         self.info["num_envs"] = num_envs
         self.info["envs_idx"] = torch.arange(self.info["num_envs"],device=gs.device, dtype=gs.tc_float)
         self._generate_tracers(scene, logger)
-        self.TRACERS_RADII = torch.zeros((self.info["num_envs"],self.info["num_tracers"],1),device=gs.device,dtype=gs.tc_float)
-        self.TRACERS_RADII[:,:,0] = Tracer.radius
+        self.TRACERS_RADII = torch.full((self.info["num_envs"],self.info["num_tracers"],1),Tracer.radius,device=gs.device,dtype=gs.tc_float)
     
     def _generate_tracers(self, scene, logger):
         positions = self._get_tracers_init_position(logger)
@@ -143,7 +141,7 @@ class TracerManager():
         # Convert the list of positions back to a NumPy array for use
         return np.hstack([np.array(tracers_pos), np.array(Tracer.z_starting_value).repeat(len(tracers_pos),axis=0)[:,None]]) #concatenate z value
     
-    def get_tracers_pos(self, to_tensor=False):
+    def get_tracers_pos(self, to_tensor=False, mode='3d'):
         tracer_pos= [] 
         for agent_idx in range(self.info["num_tracers"]):
             sphere_link_id = self.tracers[agent_idx].agent.get_link('sphere_sheet_holder_link')
@@ -154,7 +152,27 @@ class TracerManager():
                 tracer_pos.unsqueeze_(0)
             else:
                 tracer_pos.transpose_(0, 1)
+            if mode == '2d':
+                tracer_pos = tracer_pos[..., :2]
         return tracer_pos
+    
+    def get_tracers_vel(self, to_tensor=False, mode='3d'):
+        linear_vel= [] 
+        angular_vel = []
+        for agent_idx in range(self.info["num_tracers"]):
+            linear_vel.append(self.tracers[agent_idx].agent.get_vel())
+            angular_vel.append(self.tracers[agent_idx].agent.get_ang())
+        vel = [linear_vel,angular_vel]
+        if to_tensor:
+            linear_vel = torch.stack(linear_vel, dim=0)
+            angular_vel = torch.stack(angular_vel, dim=0)
+            linear_vel.transpose_(0, 1)
+            angular_vel.transpose_(0, 1)
+            if mode == '2d':
+                linear_vel = linear_vel[..., :2]
+                angular_vel = angular_vel[..., :2]
+            vel = torch.cat([linear_vel, angular_vel], dim=2)
+        return vel
 
     def _calc_batched_wheel_velocites(self, vel):
         linear_vel, angular_vel = vel[:,:,0], vel[:,:,1]
@@ -171,3 +189,26 @@ class TracerManager():
                     dofs_idx_local=self.tracers[agent_idx].dofs_idx,
                     envs_idx=self.info["envs_idx"] 
             )
+
+
+    def get_tracer_2_tracer_distance(self,use_radii=False):
+        tracer_positions=self.get_tracers_pos(to_tensor=True)
+        rovers_1_expanded = tracer_positions.unsqueeze(2)
+        rovers_2_expanded = tracer_positions.unsqueeze(1)
+        difference = rovers_1_expanded - rovers_2_expanded
+        distance = torch.linalg.norm(difference, dim=-1)
+
+        if use_radii:
+            radii_transposed = self.TRACERS_RADII.transpose(1,2)
+            min_separation_required = self.TRACERS_RADII + radii_transposed
+            distance = distance - min_separation_required
+
+        identity_mask = torch.eye(self.info["num_tracers"], dtype=torch.bool, device=gs.device)
+  
+        distance = torch.where(
+            identity_mask,
+            torch.tensor(float('inf'), dtype=gs.tc_float, device=gs.device),
+            distance
+        )
+        
+        return distance

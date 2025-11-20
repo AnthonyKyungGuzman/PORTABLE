@@ -3,6 +3,11 @@ from logging.handlers import RotatingFileHandler
 import os
 from datetime import datetime
 import shutil
+import torch
+import matplotlib.pyplot as plt
+import numpy as np
+from typing import List, Optional
+
 
 TRAINING_STR = "Training \U0001F3CB"
 EVAL_STR = "Eval \U0001F575"
@@ -77,3 +82,167 @@ def getFileName(args):
     logFileName = log_dir + mode_str+ f"_{datetime.now().strftime('%Y_%m_%d_%H%M%S')}.log"
 
     return logFileName
+
+
+class TrajectoryRecorder:
+    def __init__(self, num_envs: int, num_rovers: int, logger: logging, save_path: str, record_dims: int = 3):
+        """
+        Initializes the recorder.
+        """
+        self.num_envs = num_envs
+        self.num_rovers = num_rovers
+        self.record_dims = record_dims
+        self.logger = logger
+        self.save_path = save_path+"/recorder_data"
+
+        os.mkdir(self.save_path)
+        
+        # Trajectory storage
+        self._all_rover_positions_history: List[torch.Tensor] = []
+        
+        # Obstacle storage (static for the run)
+        self._obstacle_pos: Optional[torch.Tensor] = None
+        self._obstacle_radii: Optional[torch.Tensor] = None
+        
+        self.logger.info(f"Trajectory Recorder initialized for {num_envs} envs, {num_rovers} rovers, {record_dims} dims.")
+
+    def set_obstacles(self, obstacle_pos: torch.Tensor, obstacle_radii: torch.Tensor):
+        """
+        Stores the static positions and radii of all obstacles.
+        
+        Args:
+            obstacle_pos (torch.Tensor): Obstacle positions. Shape: [num_envs, num_obstacles, record_dims].
+            obstacle_radii (torch.Tensor): Obstacle radii. Shape: [num_envs, num_obstacles].
+        """
+        if obstacle_pos.shape[0] != self.num_envs or obstacle_pos.shape[2] != self.record_dims:
+             raise ValueError(
+                f"Expected obstacle_pos shape to start with ({self.num_envs}, N, {self.record_dims}), "
+                f"but got {obstacle_pos.shape}"
+            )
+        if obstacle_radii.shape[0] != self.num_envs or obstacle_radii.shape[1] != obstacle_pos.shape[1]:
+            raise ValueError("obstacle_radii must have shape [num_envs, num_obstacles].")
+
+        # Detach and store on CPU
+        self._obstacle_pos = obstacle_pos.cpu().detach()
+        self._obstacle_radii = obstacle_radii.cpu().detach()
+        self.logger.info(f"Obstacle data set: {obstacle_pos.shape[1]} obstacles recorded.")
+
+    def record_step(self, current_rover_positions: torch.Tensor):
+        """
+        Records the current positions of all rovers for all environments.
+        """
+        if current_rover_positions.shape != (self.num_envs, self.num_rovers, self.record_dims):
+            raise ValueError(
+                f"Expected position shape {(self.num_envs, self.num_rovers, self.record_dims)}, "
+                f"but got {current_rover_positions.shape}"
+            )
+        self._all_rover_positions_history.append(current_rover_positions.cpu().detach())
+
+    def get_recorded_data(self) -> Optional[torch.Tensor]:
+        """
+        Returns all recorded trajectory data as a single tensor.
+        """
+        if not self._all_rover_positions_history:
+            return None
+        return torch.stack(self._all_rover_positions_history, dim=0)
+
+    def plot_trajectories(
+        self, 
+        env_idx: int, 
+        file_name: str,
+        figure_title: str = "Rover Trajectories", 
+        ax: Optional[plt.Axes] = None,
+        show_plot: bool = True,
+        
+    ) -> plt.Axes:
+        """
+        Plots the trajectories for all rovers in a specific environment and includes obstacles.
+        """
+        if env_idx < 0 or env_idx >= self.num_envs:
+            raise ValueError(f"env_idx must be between 0 and {self.num_envs - 1}")
+        
+        all_data = self.get_recorded_data()
+        
+        if ax is None:
+            fig, ax = plt.subplots(figsize=(8, 8))
+        else:
+            fig = ax.figure
+
+        ax.set_title(f"{figure_title} - Environment {env_idx}")
+
+        # --- 1. Plot Obstacles (NEW) ---
+        if self._obstacle_pos is not None and self._obstacle_radii is not None:
+            
+            obs_pos_env = self._obstacle_pos[env_idx].numpy() # [num_obstacles, record_dims]
+            obs_radii_env = self._obstacle_radii[env_idx].numpy() # [num_obstacles]
+
+            for obs_idx in range(obs_pos_env.shape[0]):
+                center_x, center_y = obs_pos_env[obs_idx, 0], obs_pos_env[obs_idx, 1]
+                radius = obs_radii_env[obs_idx]
+                
+                # Create a circle patch for the obstacle
+                circle = plt.Circle(
+                    (center_x, center_y), 
+                    radius, 
+                    color='gray', 
+                    alpha=0.6, 
+                    fill=True, 
+                    zorder=1
+                )
+                ax.add_patch(circle)
+        
+        # --- 2. Plot Rover Trajectories ---
+        if all_data is not None:
+            env_data = all_data[:, env_idx, :, :]
+            
+            for rover_id in range(self.num_rovers):
+                rover_trajectory = env_data[:, rover_id, :]
+                
+                # Plot X vs Y (zorder=2 to be above obstacles)
+                ax.plot(rover_trajectory[:, 0], rover_trajectory[:, 1], 
+                        label=f'Rover {rover_id + 1}', linewidth=1.5, zorder=2)
+                
+                # Plot start and end points
+                ax.plot(rover_trajectory[0, 0], rover_trajectory[0, 1], 'go', markersize=6, zorder=3) # Start
+                ax.plot(rover_trajectory[-1, 0], rover_trajectory[-1, 1], 'rx', markersize=6, zorder=3) # End
+        else:
+            ax.text(0.5, 0.5, "No Trajectory Data Recorded", transform=ax.transAxes, ha='center')
+
+        ax.set_xlabel("X Position")
+        ax.set_ylabel("Y Position")
+        ax.legend()
+        ax.grid(True)
+        ax.set_aspect('equal', adjustable='box')
+
+        # --- Saving Plot ---
+        if self.save_path:
+            file_name = self.save_path + f"/{file_name}"
+            fig.savefig(file_name, bbox_inches='tight', dpi=300)
+            self.logger.info(f"Plot saved successfully to: {self.save_path}")
+
+        if show_plot:
+            plt.show()
+        
+        return ax
+
+    def save_data(self, filename: str, format: str = 'npy'):
+        """Saves the recorded trajectory data to a file."""
+        data_to_save = self.get_recorded_data()
+        if data_to_save is None:
+            self.logger.info("No data recorded to save.")
+            return
+
+        if format == 'npy':
+            filename = self.save_path+ f"/{filename}"
+            np.save(filename, data_to_save.numpy())
+            self.logger.info(f"Trajectory data saved to {filename} (NumPy format).")
+        elif format == 'pt':
+            torch.save(data_to_save, filename)
+            self.logger.info(f"Trajectory data saved to {filename} (PyTorch format).")
+        else:
+            raise ValueError(f"Unsupported save format: {format}. Choose 'npy' or 'pt'.")
+
+    def clear_data(self):
+        """Clears all recorded trajectory data, preparing for a new recording."""
+        self._all_rover_positions_history.clear()
+        self.logger.info("Trajectory history cleared.")

@@ -20,10 +20,16 @@ def train(env_cfg, rl_cfg, logger):
     # logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
     action = torch.zeros((env_cfg['rl']['n_env'], env.tracer_mngr.info["num_tracers"], 2 ),device=gs.device, dtype=gs.tc_float)
     action[0,:,0] = -50
-    action[0,:,1] = 0
+    action[0,:,1] = 50
     for i in tqdm(range(300)):
         env.step(action)
 
+    eval = 1
+    env.trajectory_recorder.plot_trajectories(env_idx=0,
+                                              figure_title=f"Tracer Trajectory Eval: {eval}",
+                                              show_plot=False,
+                                              file_name=f"ckpt_{eval}")
+    env.trajectory_recorder.save_data(filename=f"ckpt_{eval}")
     env.stop_recording()
     
 
