@@ -6,6 +6,7 @@ import numpy as np
 
 class TracerManager():
     min_separation = 0.2 #minimum space between tracers
+    COMM_PROBABILITY = 0.5
 
     def __init__(self,scene, cloth_info, logger, num_tracers, num_envs):
         self.tracers = []
@@ -141,7 +142,31 @@ class TracerManager():
         # Convert the list of positions back to a NumPy array for use
         return np.hstack([np.array(tracers_pos), np.array(Tracer.z_starting_value).repeat(len(tracers_pos),axis=0)[:,None]]) #concatenate z value
     
-    def get_tracers_pos(self, to_tensor=False, mode='3d'):
+    def reset_tracers(self,env_idx=None):
+        self._reset_tracers_vel(env_idx)
+        self._reset_tracers_pos(env_idx)
+        
+    
+    def _reset_tracers_pos(self,env_idx=None):
+        init_position = self.positions.clone()
+        init_orientation = torch.zeros((self.info["num_envs"],self.info["num_tracers"], 4),device=gs.device, dtype=gs.tc_float)
+        init_orientation[:,:,0] = 1
+        if env_idx != None: #TODO: check if this only resets the current env position
+            init_position = init_position[env_idx]
+            init_orientation = init_orientation[env_idx]
+
+        env_idx = self.info["envs_idx"] if env_idx == None else env_idx
+                
+        for agent_idx in range(self.info["num_tracers"]):
+            self.tracers[agent_idx].agent.set_pos(init_position[:,agent_idx,:],envs_idx=env_idx, zero_velocity=True)
+            self.tracers[agent_idx].agent.set_quat(init_orientation[:,agent_idx,:],envs_idx=env_idx, zero_velocity=True)
+
+    def _reset_tracers_vel(self,env_idx=None):
+        vel = torch.zeros((self.info["num_envs"], self.info["num_tracers"], 2),device=gs.device, dtype=gs.tc_float)
+        self.update_vel(vel,env_idx)
+
+    
+    def get_tracers_pos(self, to_tensor=False, mode='3d', env_idx=None):
         tracer_pos= [] 
         for agent_idx in range(self.info["num_tracers"]):
             sphere_link_id = self.tracers[agent_idx].agent.get_link('sphere_sheet_holder_link')
@@ -154,9 +179,11 @@ class TracerManager():
                 tracer_pos.transpose_(0, 1)
             if mode == '2d':
                 tracer_pos = tracer_pos[..., :2]
+            if env_idx != None:
+                tracer_pos = tracer_pos[env_idx]
         return tracer_pos
     
-    def get_tracers_vel(self, to_tensor=False, mode='3d'):
+    def get_tracers_vel(self, to_tensor=False, mode='3d', env_idx=None):
         linear_vel= [] 
         angular_vel = []
         for agent_idx in range(self.info["num_tracers"]):
@@ -172,6 +199,8 @@ class TracerManager():
                 linear_vel = linear_vel[..., :2]
                 angular_vel = angular_vel[..., :2]
             vel = torch.cat([linear_vel, angular_vel], dim=2)
+            if env_idx != None:
+                vel = vel[env_idx]
         return vel
 
     def _calc_batched_wheel_velocites(self, vel):
@@ -181,17 +210,38 @@ class TracerManager():
 
         return torch.stack([left_vel,left_vel,right_vel,right_vel],dim=-1)
 
-    def update_vel(self, vel):
+    def update_vel(self, vel, env_idx=None):
+        if env_idx != None: #TODO: see if this keep the correct environment
+            vel = vel[env_idx]
+        
+        env_idx = self.info["envs_idx"]  if env_idx == None else env_idx
+
         batched_vel = self._calc_batched_wheel_velocites(vel)
         for agent_idx in range(self.info["num_tracers"]):
             self.tracers[agent_idx].agent.control_dofs_velocity(
                     batched_vel[:,agent_idx,:], 
                     dofs_idx_local=self.tracers[agent_idx].dofs_idx,
-                    envs_idx=self.info["envs_idx"] 
+                    envs_idx=env_idx
             )
 
+    def get_communication_graph(self, comm_probability=COMM_PROBABILITY,  env_idx=None):
+        probability_tensor = torch.full((self.info["num_envs"],self.info["num_tracers"],self.info["num_tracers"]), comm_probability,device=gs.device, dtype=gs.tc_float)
+        communication_state = torch.bernoulli(probability_tensor)
 
-    def get_tracer_2_tracer_distance(self,use_radii=False):
+        identity_mask = torch.eye(self.info["num_tracers"], dtype=torch.bool, device=gs.device)
+  
+        communication_state = torch.where(
+            identity_mask,
+            torch.tensor(bool(0), dtype=gs.tc_float, device=gs.device),
+            communication_state
+        )
+        
+        if env_idx != None:
+            communication_state = communication_state[env_idx]
+       
+        return communication_state.bool()
+
+    def get_tracer_2_tracer_distance(self,use_radii=False, env_idx=None):
         tracer_positions=self.get_tracers_pos(to_tensor=True)
         rovers_1_expanded = tracer_positions.unsqueeze(2)
         rovers_2_expanded = tracer_positions.unsqueeze(1)
@@ -210,5 +260,8 @@ class TracerManager():
             torch.tensor(float('inf'), dtype=gs.tc_float, device=gs.device),
             distance
         )
+
+        if env_idx != None:
+            distance = distance[env_idx]
         
         return distance

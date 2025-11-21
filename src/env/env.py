@@ -82,6 +82,7 @@ class ClothTransportEnv:
         # #     self.episode_sums[name] = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_float)
 
         # # initialize buffers
+        self.init_goal_distance_buf = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
         # self.states_buf = torch.zeros((self.num_envs, self.num_states), device=gs.device, dtype=gs.tc_float)
         # self.rew_buf = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_float)
         # self.reset_buf = torch.ones((self.num_envs,), device=gs.device, dtype=gs.tc_int)
@@ -95,6 +96,7 @@ class ClothTransportEnv:
         
         self._pre_run_setup()
         self.reset()
+
 
      
     def _pre_run_setup(self):
@@ -114,7 +116,7 @@ class ClothTransportEnv:
     
     def reset(self):
         self._reset_idx(torch.arange(self.num_envs, device=gs.device))
-        self._repositon_obstacle_entities()
+        
         self.trajectory_recorder.clear_data()
         self.trajectory_recorder.set_goal_position(self.commands[..., :2])
         self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
@@ -123,18 +125,25 @@ class ClothTransportEnv:
     def _reset_idx(self, envs_idx):
         if len(envs_idx) == 0:
             return
-        
+        self.tracer_mngr.reset_tracers(envs_idx)
         self._resample_obstacles(envs_idx)
         self._resample_target(envs_idx)
+        self._repositon_obstacle_entities(envs_idx)
+        self.init_goal_distance_buf[envs_idx] = self._get_tracer_2_feature_distance(self.commands,env_idx=envs_idx)
+
+        
 
 
     def step(self, action):
 
-        self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
-        self._check_collisions()        
-        self.tracer_mngr.update_vel(action)
+        self._get_states()
 
-        vel = self.tracer_mngr.get_tracers_vel(to_tensor=True)     
+
+        # self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
+        # self._check_collisions()        
+        # self.tracer_mngr.update_vel(action)
+
+           
 
         if self.env_cfg["visualize_target"]:
             # self.cloth.update_motion(tracer_mng=self.tracer_mngr)
@@ -333,9 +342,11 @@ class ClothTransportEnv:
         if torch.any(needs_placement):
             self.logger.warning(f"\U000026A0: Could only place {placed_count.min().item()} out of {self.num_obstacles} obstacles in some environments after {max_attempts} attempts.")
 
-    def _repositon_obstacle_entities(self):
+    def _repositon_obstacle_entities(self, envs_idx=None):
+        envs_idx = self.num_envs if envs_idx == None else envs_idx
+        obstacles_pose = self.obstacle_pos[envs_idx]
         for i in range(self.num_obstacles):
-            self.obstacles[i].set_pos(self.obstacle_pos[:,i,:], zero_velocity=True)
+            self.obstacles[i].set_pos(obstacles_pose[:,i,:], envs_idx=envs_idx, zero_velocity=True)
         
 
     def _resample_target(self, envs_idx):
@@ -414,7 +425,7 @@ class ClothTransportEnv:
                                     radius=self.obstacle_radii[0,i].cpu().numpy()),
             ))  
     
-    def _get_tracer_2_feature_distance(self, feature_pos, radii=0, use_radii=False, mode='3d'): #get distance to obstacles or target
+    def _get_tracer_2_feature_distance(self, feature_pos, radii=0, use_radii=False, mode='3d', env_idx=None, use_only_feature_radii=False): #get distance to obstacles or target
         tracer_pos = self.tracer_mngr.get_tracers_pos(to_tensor=True, mode=mode)
 
         if feature_pos.dim() == 2:
@@ -430,8 +441,15 @@ class ClothTransportEnv:
         distances = torch.linalg.norm(difference, dim=-1)
 
         if use_radii:
-            radii_distances = self.tracer_mngr.TRACERS_RADII + radii.unsqueeze(1)
+            tracer_radii = self.tracer_mngr.TRACERS_RADII
+            if use_only_feature_radii:
+                tracer_radii = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
+            radii_distances = tracer_radii + radii.unsqueeze(1)
             distances = distances - radii_distances
+
+
+        if env_idx != None:
+            distances = distances[env_idx]
 
         return distances
     
@@ -469,22 +487,49 @@ class ClothTransportEnv:
 
         tracers_pos = self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d')
         tracers_vel = self.tracer_mngr.get_tracers_vel(to_tensor=True, mode='2d')
-        target_distance = self._get_tracer_2_feature_distance(self.commands, mode='2d')
-        target_angle = self._get_angle_to_feature(self.commands)
+        target_distance = self._get_tracer_2_feature_distance(self.commands, mode='2d')/self.init_goal_distance_buf
+        target_angle = self._get_angle_to_feature(self.commands)/torch.pi
 
+        obstacles_distances = self._get_tracer_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
+        obstacles_angles = self._get_angle_to_feature(self.obstacle_pos)
+        _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2)
 
+        index_prepared = obstacles_min_distances_idx.unsqueeze(2)
+        obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
+        obstacle_angle = torch.gather(input=obstacles_angles, dim=2, index=index_prepared)
 
-        # torch.cat(
-        #     [
-        #         tracers_pos,
-        #         tracers_vel,
+        obstacles_idx = (obstacle_distance  < self.reward_cfg["distances"]["obs"])
 
-        #         self.last_actions,
-        #     ],
-        #     axis=-1,
-        # )
+        obstacle_distance[~obstacles_idx] = -torch.inf
+        obstacle_angle[~obstacles_idx] = -torch.inf
 
-        pass
+        comm_graph = self.tracer_mngr.get_communication_graph(self.tracer_mngr.COMM_PROBABILITY)
+        tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance()
+        tracers_distances[~comm_graph] = torch.inf
+
+        tracers_inf_mask = torch.all(torch.isinf(tracers_distances), dim=2)
+        _, tracers_min_distances_idx = torch.min(tracers_distances, dim=2)
+
+        tracers_pos_clone = tracers_pos.clone()
+        repeated_tensor = tracers_pos_clone.repeat(1, self.tracer_mngr.info["num_tracers"], 1)
+        target_tensor = repeated_tensor.reshape(self.num_envs, self.tracer_mngr.info["num_tracers"],self.tracer_mngr.info["num_tracers"],2) # 2 (x,y)
+
+        min_distances_idx = tracers_min_distances_idx.unsqueeze(-1).unsqueeze(-1).expand(-1, -1, 1, 2)
+        tracers_neigh_pos = torch.gather(target_tensor, dim=2, index=min_distances_idx).squeeze(2)
+        tracers_inf_mask = tracers_inf_mask.unsqueeze(-1).expand(-1, -1, 2)
+        tracers_neigh_pos = tracers_neigh_pos.masked_fill(tracers_inf_mask, -torch.inf)
+
+        states =torch.cat((tracers_pos,
+                   tracers_vel,
+                   target_distance,
+                   target_angle,
+                   obstacle_distance,
+                   obstacle_angle,
+                   tracers_neigh_pos),
+                   dim=-1
+                )
+        return states
+        
 
 
     

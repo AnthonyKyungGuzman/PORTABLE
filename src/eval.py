@@ -18,4 +18,3 @@ def eval(env_cfg, rl_cfg, logger):
         env.step()
 
     env.stop_recording()
-

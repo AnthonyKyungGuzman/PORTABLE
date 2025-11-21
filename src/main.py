@@ -21,6 +21,7 @@ def main(args):
             )
     
     torch.manual_seed(env_cfg['sim']['seed'])
+    torch.cuda.manual_seed(env_cfg['sim']['seed'])
 
     if args.eval:
         eval(env_cfg, rl_cfg, logger)
