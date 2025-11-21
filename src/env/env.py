@@ -137,14 +137,14 @@ class ClothTransportEnv:
     def step(self, action):
 
         self._get_states()
+        self._reward_obstacles()
 
 
         # self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
         # self._check_collisions()        
-        # self.tracer_mngr.update_vel(action)
+        self.tracer_mngr.update_vel(action)
 
            
-
         if self.env_cfg["visualize_target"]:
             # self.cloth.update_motion(tracer_mng=self.tracer_mngr)
             self.target.set_pos(self.commands, zero_velocity=True)
@@ -484,7 +484,6 @@ class ClothTransportEnv:
         '''
             x = [pos, vel, goal(distance, angle), obstacles(distance,angle), neigh_pos (closest)]
         '''
-
         tracers_pos = self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d')
         tracers_vel = self.tracer_mngr.get_tracers_vel(to_tensor=True, mode='2d')
         target_distance = self._get_tracer_2_feature_distance(self.commands, mode='2d')/self.init_goal_distance_buf
@@ -498,7 +497,7 @@ class ClothTransportEnv:
         obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
         obstacle_angle = torch.gather(input=obstacles_angles, dim=2, index=index_prepared)
 
-        obstacles_idx = (obstacle_distance  < self.reward_cfg["distances"]["obs"])
+        obstacles_idx = (obstacle_distance  <= self.reward_cfg["distances"]["obs"])
 
         obstacle_distance[~obstacles_idx] = -torch.inf
         obstacle_angle[~obstacles_idx] = -torch.inf
@@ -546,7 +545,26 @@ class ClothTransportEnv:
         self._reward_neighboor_formation()
 
     def _reward_obstacles(self):
-        pass
+        obstacle_reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
+        obstacles_distances = self._get_tracer_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
+        _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2)
+        index_prepared = obstacles_min_distances_idx.unsqueeze(2)
+        obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
+
+        obstacle_in_obs_distance_idx = (obstacle_distance  <= self.reward_cfg["distances"]["obs"]) & (obstacle_distance > self.reward_cfg["distances"]["safe"] )
+
+        reward_in_obs_distance = self.reward_cfg["weights"]["obs"]*torch.exp(-(obstacle_distance -self.reward_cfg["distances"]["safe"])/self.reward_cfg["zeta"]["obs"])
+
+        obstacle_in_safe_distance_idx = (obstacle_distance  <= self.reward_cfg["distances"]["safe"])
+
+        obstacle_reward[obstacle_in_obs_distance_idx] = reward_in_obs_distance[obstacle_in_obs_distance_idx]
+        obstacle_reward[obstacle_in_safe_distance_idx] = self.reward_cfg["weights"]["obs"]
+
+        return obstacle_reward
+
+        
+
+
 
     def _reward_goal(self):
         pass

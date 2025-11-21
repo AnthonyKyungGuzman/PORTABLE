@@ -151,7 +151,7 @@ class TracerManager():
         init_position = self.positions.clone()
         init_orientation = torch.zeros((self.info["num_envs"],self.info["num_tracers"], 4),device=gs.device, dtype=gs.tc_float)
         init_orientation[:,:,0] = 1
-        if env_idx != None: #TODO: check if this only resets the current env position
+        if env_idx != None: 
             init_position = init_position[env_idx]
             init_orientation = init_orientation[env_idx]
 
@@ -211,7 +211,7 @@ class TracerManager():
         return torch.stack([left_vel,left_vel,right_vel,right_vel],dim=-1)
 
     def update_vel(self, vel, env_idx=None):
-        if env_idx != None: #TODO: see if this keep the correct environment
+        if env_idx != None: 
             vel = vel[env_idx]
         
         env_idx = self.info["envs_idx"]  if env_idx == None else env_idx
