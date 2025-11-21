@@ -116,6 +116,7 @@ class ClothTransportEnv:
         self._reset_idx(torch.arange(self.num_envs, device=gs.device))
         self._repositon_obstacle_entities()
         self.trajectory_recorder.clear_data()
+        self.trajectory_recorder.set_goal_position(self.commands[..., :2])
         self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
 
 

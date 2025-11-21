@@ -25,11 +25,16 @@ def train(env_cfg, rl_cfg, logger):
         env.step(action)
 
     eval = 1
-    env.trajectory_recorder.plot_trajectories(env_idx=0,
-                                              figure_title=f"Tracer Trajectory Eval: {eval}",
-                                              show_plot=False,
-                                              file_name=f"ckpt_{eval}")
-    env.trajectory_recorder.save_data(filename=f"ckpt_{eval}")
+    for i in range(env_cfg['rl']['n_env']):
+        env.trajectory_recorder.plot_trajectories(env_idx=i,
+                                                figure_title=f"Tracer Trajectory Eval: {eval}",
+                                                show_plot=False,
+                                                file_name=f"ckpt_{eval}")
+        env.trajectory_recorder.save_environment_data(env_idx=i,filename=f"ckpt_{eval}")
+        env.trajectory_recorder.clear_environment_data(env_idx=0)
+        
+        
+    env.trajectory_recorder.save_data(filename=f"all_envs_ckpt_{eval}")
     env.stop_recording()
     
 

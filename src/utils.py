@@ -103,8 +103,36 @@ class TrajectoryRecorder:
         # Obstacle storage (static for the run)
         self._obstacle_pos: Optional[torch.Tensor] = None
         self._obstacle_radii: Optional[torch.Tensor] = None
+        self.set_mesh_topology(self._generate_mesh_topology())
         
         self.logger.info(f"Trajectory Recorder initialized for {num_envs} envs, {num_rovers} rovers, {record_dims} dims.")
+    
+    def _get_env_output_path(self, env_idx: int, filename: str) -> str:
+        """
+        Creates the environment-specific directory and returns the full path for the file.
+        """
+        # Create the environment folder path (e.g., simulation_results/env_0/)
+        env_folder = os.path.join(self.save_path, f"env_{env_idx}")
+        os.makedirs(env_folder, exist_ok=True)
+        
+        # Return the full path to the file inside the environment folder
+        return os.path.join(env_folder, filename)
+
+    def set_goal_position(self, goal_pos: torch.Tensor):
+        """
+        Stores the static goal position for all environments.
+        
+        Args:
+            goal_pos (torch.Tensor): Goal positions. Shape: [num_envs, record_dims].
+        """
+        expected_shape = (self.num_envs, self.record_dims)
+        if goal_pos.shape != expected_shape:
+             raise ValueError(
+                f"Expected goal_pos shape {expected_shape}, but got {goal_pos.shape}"
+            )
+        # Detach and store on CPU
+        self._goal_pos = goal_pos.cpu().detach()
+        self.logger.info("Goal positions set successfully.")
 
     def set_obstacles(self, obstacle_pos: torch.Tensor, obstacle_radii: torch.Tensor):
         """
@@ -145,6 +173,49 @@ class TrajectoryRecorder:
         if not self._all_rover_positions_history:
             return None
         return torch.stack(self._all_rover_positions_history, dim=0)
+    
+    def clear_environment_data(self, env_idx: int):
+        """
+        Sets the trajectory data for a specific environment index to NaN 
+        across all timesteps, effectively clearing it for analysis/plotting.
+        
+        Args:
+            env_idx (int): The index of the environment to clear (0 to num_envs - 1).
+        """
+        if env_idx < 0 or env_idx >= self.num_envs:
+            raise ValueError(f"env_idx must be between 0 and {self.num_envs - 1}")
+        
+        if not self._all_rover_positions_history:
+            self.logger.info("History is empty. Nothing to clear.")
+            return
+
+        # Set the slice corresponding to env_idx to NaN for every tensor (timestep)
+        for t in range(len(self._all_rover_positions_history)):
+            self._all_rover_positions_history[t][env_idx, :, :] = torch.nan
+            
+        self.logger.info(f"Trajectory data cleared for Environment {env_idx}.")
+    
+    def _generate_mesh_topology(self):
+        topology = []
+        for i in range(self.num_rovers):
+            if i == self.num_rovers-1:
+                a = (i,0)
+            else:
+                a = (i,i+1)
+            topology.append(a)
+        return topology
+
+    def set_mesh_topology(self, topology: List[tuple]):
+        """
+        Define the topology of the mesh (which rovers are conected).
+        Example: [(0, 1), (1, 2)]
+        """
+        for link in topology:
+            if len(link) != 2 or link[0] >= self.num_rovers or link[1] >= self.num_rovers:
+                 raise ValueError("Every joint should be a tuple of 2 valid indexes of the rover.")
+        self._mesh_topology = topology
+        self.logger.info(f"Mesh topology stablished de malla establecida with {len(topology)} joints.")
+    
 
     def plot_trajectories(
         self, 
@@ -190,10 +261,47 @@ class TrajectoryRecorder:
                     zorder=1
                 )
                 ax.add_patch(circle)
+
+        if self._goal_pos is not None:
+            goal_pos_env = self._goal_pos[env_idx].numpy()
+            goal_x, goal_y = goal_pos_env[0], goal_pos_env[1]
+            # Goal is plotted as a distinctive marker ('P' for pentagon/star)
+            ax.plot(goal_x, goal_y, 'P', color='gold', markersize=12, markeredgecolor='black', 
+                    label="Goal Position", zorder=4)
         
         # --- 2. Plot Rover Trajectories ---
         if all_data is not None:
             env_data = all_data[:, env_idx, :, :]
+
+            if self._mesh_topology is not None:
+                
+                mesh_data_xy = env_data[..., :2].numpy() 
+                
+                for i, j in self._mesh_topology:
+                    
+                    x_start = mesh_data_xy[:, i, 0] 
+                    x_end = mesh_data_xy[:, j, 0]   
+                    y_start = mesh_data_xy[:, i, 1] 
+                    y_end = mesh_data_xy[:, j, 1]   
+                    
+                    x_segments = np.stack([x_start, x_end], axis=-1)
+                    y_segments = np.stack([y_start, y_end], axis=-1)
+                 
+                    for t in range(len(x_segments)):
+                        ax.plot(x_segments[t], y_segments[t], 
+                                color='purple', 
+                                alpha=0.15, # 
+                                linewidth=0.5, 
+                                zorder=1) 
+                    
+                last_pos = mesh_data_xy[-1]
+                for i, j in self._mesh_topology:
+                    ax.plot([last_pos[i, 0], last_pos[j, 0]], 
+                            [last_pos[i, 1], last_pos[j, 1]], 
+                            color='purple', 
+                            linewidth=2, 
+                            zorder=3, 
+                            label='Mesh' if i == self._mesh_topology[0][0] and j == self._mesh_topology[0][1] else None)
             
             for rover_id in range(self.num_rovers):
                 rover_trajectory = env_data[:, rover_id, :]
@@ -216,7 +324,7 @@ class TrajectoryRecorder:
 
         # --- Saving Plot ---
         if self.save_path:
-            file_name = self.save_path + f"/{file_name}"
+            file_name = self._get_env_output_path(env_idx, file_name)
             fig.savefig(file_name, bbox_inches='tight', dpi=300)
             self.logger.info(f"Plot saved successfully to: {self.save_path}")
 
@@ -232,13 +340,45 @@ class TrajectoryRecorder:
             self.logger.info("No data recorded to save.")
             return
 
-        if format == 'npy':
-            filename = self.save_path+ f"/{filename}"
+        filename = self.save_path+ f"/{filename}"
+        if format == 'npy':   
             np.save(filename, data_to_save.numpy())
             self.logger.info(f"Trajectory data saved to {filename} (NumPy format).")
         elif format == 'pt':
             torch.save(data_to_save, filename)
             self.logger.info(f"Trajectory data saved to {filename} (PyTorch format).")
+        else:
+            raise ValueError(f"Unsupported save format: {format}. Choose 'npy' or 'pt'.")
+    
+    def save_environment_data(self, env_idx: int, filename: str, format: str = 'npy'):
+        """
+        Saves the recorded trajectory data ONLY for a specific environment index.
+
+        Args:
+            env_idx (int): The index of the environment to save (0 to num_envs - 1).
+            filename (str): Path to save the file (e.g., "trajectories_env_0.npy").
+            format (str): 'npy' for NumPy array, 'pt' for PyTorch tensor.
+        """
+        if env_idx < 0 or env_idx >= self.num_envs:
+            raise ValueError(f"env_idx must be between 0 and {self.num_envs - 1}")
+
+        full_data = self.get_recorded_data()
+        if full_data is None:
+            self.logger.info("No data recorded to save.")
+            return
+
+        # 1. Slice the data: select the specific environment index
+        # Full data shape: [num_timesteps, num_envs, num_rovers, record_dims]
+        # Sliced data shape: [num_timesteps, num_rovers, record_dims]
+        env_data_to_save = full_data[:, env_idx, :, :]
+        filename = self._get_env_output_path(env_idx,filename)
+        # 2. Save the sliced tensor based on the requested format
+        if format == 'npy':
+            np.save(filename, env_data_to_save.numpy())
+            self.logger.info(f"Trajectory data for Environment {env_idx} saved to {filename} (NumPy format).")
+        elif format == 'pt':
+            torch.save(env_data_to_save, filename)
+            self.logger.info(f"Trajectory data for Environment {env_idx} saved to {filename} (PyTorch format).")
         else:
             raise ValueError(f"Unsupported save format: {format}. Choose 'npy' or 'pt'.")
 
