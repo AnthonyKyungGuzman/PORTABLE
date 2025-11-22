@@ -94,15 +94,6 @@ class ClothManager():
     # air_resistance: float, optional
     #     The air resistance of the cloth. Damping force due to air drag. Default is 1e-3.
 
-    # rho=2.5,
-    #                                                                              static_friction=0.08,
-    #                                                                              kinetic_friction=0.1,
-    #                                                                              stretch_compliance=0.01,
-    #                                                                              bending_compliance=0.01,
-    #                                                                              stretch_relaxation= 1,
-    #                                                                              bending_relaxation=1,
-    #                                                                              air_resistance=0),
-
             
     def fix_cloth_to_rovers(self, tracer_mngr): #genesis sim not working as it should
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
@@ -117,36 +108,6 @@ class ClothManager():
         self.info['prev_corner_particle_pos'] = tracers_pos
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
             self.info['closest_particle_idx'].append(self.cloth_entity.find_closest_particle(tracers_pos[agent_idx]).unsqueeze(1))
-
-    def update_position_2(self,tracer_mngr):
-        self.info['corner_particle_pos'] = tracer_mngr.get_tracers_pos()
-
-        current_corners = torch.stack(self.info['corner_particle_pos']).transpose(0, 1)
-        prev_corners = torch.stack(self.info['prev_corner_particle_pos']).transpose(0, 1)
-
-        current_center = torch.mean(current_corners, dim=1, keepdim=True)
-        prev_center = torch.mean(prev_corners, dim=1, keepdim=True)
-
-        translation_vector = (current_center - prev_center)
-        
-        particles_pos = self.cloth_entity.get_particles_pos()
-        if self.info['n_envs'] == 1:
-            translation_vector = translation_vector.transpose(0,1)
-        new_all_particles_pos = particles_pos + translation_vector
-
-        self.cloth_entity.set_particles_pos(new_all_particles_pos)
-
-        # max_vel = 10
-        
-        # particles_vel = self.cloth_entity.get_particles_vel()
-        # particles_vel_clamped = torch.clamp(particles_vel, min=-max_vel, max=max_vel)
-        # self.cloth_entity.set_particles_vel(particles_vel_clamped)
-
-        self.info['prev_corner_particle_pos'] = self.info['corner_particle_pos']
-
-        for agent_idx in range(tracer_mngr.info["num_tracers"]):
-            self.cloth_entity.set_particles_pos(self.info['corner_particle_pos'][agent_idx],particles_idx_local=self.info['closest_particle_idx'][agent_idx])
-            
 
     def update_position(self,tracer_mngr, init=False, move=False):
         self.info['corner_particle_pos'] = tracer_mngr.get_tracers_pos()
@@ -261,19 +222,25 @@ class ClothManager():
         self.info['prev_corner_particle_pos'] = self.info['corner_particle_pos']
 
 
-
-    def fix_cloth_particles(self,tracer_mngr): #DEBUG
+    def fix_cloth_particles(self,tracer_mngr, envs_idx=None): #DEBUG
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
-            self.cloth_entity.fix_particles(particles_idx_local=self.info['closest_particle_idx'][agent_idx])
+            self.cloth_entity.fix_particles(particles_idx_local=self.info['closest_particle_idx'][agent_idx], envs_idx=envs_idx)
 
-    def release_cloth_particles(self,tracer_mngr): #DEBUG
+    def release_cloth_particles(self,tracer_mngr, envs_idx=None): #DEBUG
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
-            self.cloth_entity.release_particle(particles_idx_local=self.info['closest_particle_idx'][agent_idx])
+            self.cloth_entity.release_particle(particles_idx_local=self.info['closest_particle_idx'][agent_idx], envs_idx=envs_idx)
     
-    def move_particles(self, tracer_mngr):
-        self.info['corner_particle_pos'] = tracer_mngr.get_tracers_pos()
+    def move_particles(self, tracer_mngr, envs_idx=None):
+        self.info['corner_particle_pos'] = tracer_mngr.get_tracers_pos(to_tensor=True, env_idx=envs_idx)
+
+        # if envs_idx != None:
+        #     self.info['corner_particle_pos'] = self.info['corner_particle_pos'][envs_idx] 
+        
         for agent_idx in range(tracer_mngr.info["num_tracers"]):
-            self.cloth_entity.set_particles_pos(self.info['corner_particle_pos'][agent_idx],particles_idx_local=self.info['closest_particle_idx'][agent_idx])
+            pos = self.info['corner_particle_pos'][:,agent_idx,:]
+            if envs_idx != None and len(envs_idx) == 1:
+                pos = self.info['corner_particle_pos'][:,agent_idx,:].unsqueeze(0)
+            self.cloth_entity.set_particles_pos(pos,particles_idx_local=self.info['closest_particle_idx'][agent_idx], envs_idx=envs_idx)
         
         # if init:
         #     max_vel = 1    
@@ -281,7 +248,7 @@ class ClothManager():
         #     particles_vel_clamped = torch.clamp(particles_vel, min=-max_vel, max=max_vel)
         #     self.cloth_entity.set_particles_vel(particles_vel_clamped)
 
-    def update_motion(self, tracer_mng):
-        self.release_cloth_particles(tracer_mngr=tracer_mng)
-        self.move_particles(tracer_mngr=tracer_mng)
-        self.fix_cloth_particles(tracer_mngr=tracer_mng)
+    def update_motion(self, tracer_mng, envs_idx=None):
+        self.release_cloth_particles(tracer_mngr=tracer_mng, envs_idx=envs_idx)
+        self.move_particles(tracer_mngr=tracer_mng, envs_idx=envs_idx)
+        self.fix_cloth_particles(tracer_mngr=tracer_mng,envs_idx=envs_idx)

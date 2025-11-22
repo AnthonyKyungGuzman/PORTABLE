@@ -180,7 +180,7 @@ class TracerManager():
             if mode == '2d':
                 tracer_pos = tracer_pos[..., :2]
             if env_idx != None:
-                tracer_pos = tracer_pos[env_idx]
+                tracer_pos = torch.index_select(input=tracer_pos, dim=0, index=env_idx)
         return tracer_pos
     
     def get_tracers_vel(self, to_tensor=False, mode='3d', env_idx=None):
@@ -200,7 +200,7 @@ class TracerManager():
                 angular_vel = angular_vel[..., :2]
             vel = torch.cat([linear_vel, angular_vel], dim=2)
             if env_idx != None:
-                vel = vel[env_idx]
+                vel = torch.index_select(input=vel, dim=0, index=env_idx)
         return vel
 
     def _calc_batched_wheel_velocites(self, vel):

@@ -11,7 +11,7 @@ from utils import TrajectoryRecorder
 
 class ClothTransportEnv:
     GOAL_RADIUS=0.1 #in cm
-    MIN_HEIGHT_OBSTACLE_INIT = 3 #if obstacles not initialized at minimum this height objects bounce and go away
+    MIN_HEIGHT_OBSTACLE_INIT = 0.8 #if obstacles not initialized at minimum this height objects bounce and go away
     COLLISION_THRESHOLD = 0.05
     def __init__(self, env_cfg, logger, show_viewer=False, eval_mode=False):
 
@@ -21,6 +21,8 @@ class ClothTransportEnv:
         self.entities_cfg = env_cfg['sim']['entities']
         self.logger = logger
         self.info = {}
+
+        self.eval_mode = eval_mode
                 
         self.num_envs = self.rl_cfg['n_env']
         self.num_states = self.rl_cfg['n_states']
@@ -30,7 +32,7 @@ class ClothTransportEnv:
         self.rendered_env_num = min(5, self.num_envs)
 
         self.dt = self.env_cfg['dt']
-        self.max_episode_length = math.ceil(self.rl_cfg["episode_length"] / self.dt) # max lenght in step of the simulation
+        self.max_episode_length = 500 #math.ceil(self.rl_cfg["episode_length"] / self.dt) # max lenght in step of the simulation
 
         # create scene
         self.scene = gs.Scene(
@@ -56,30 +58,23 @@ class ClothTransportEnv:
         self._add_scene_entities()
 
 
-        if eval_mode:
+        if self.eval_mode:
             self._eval_env()
+            self.trajectory_recorder = TrajectoryRecorder(num_envs=self.num_envs,num_rovers=self.tracer_mngr.info["num_tracers"],logger=self.logger,record_dims=2, save_path=self.env_cfg['log_dir'])
+
         else:
             self._training_env()
 
         self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)        
         self._add_obstacle_entities()
         
-        self.scene.build(n_envs=self.num_envs)
-
-        self.trajectory_recorder = TrajectoryRecorder(num_envs=self.num_envs,num_rovers=self.tracer_mngr.info["num_tracers"],logger=self.logger,record_dims=2, save_path=self.env_cfg['log_dir'])
+        self.scene.build(n_envs=self.num_envs) #env_spacing=(5,5)
 
 
-        # # build scene
-        # self.scene.build(n_envs=self.num_envs,env_spacing=(5,5)) #compile_kernels=True
         self.commands = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float)
         self.GOAL_RADII = torch.full((self.num_envs,1),self.GOAL_RADIUS,device=gs.device,dtype=gs.tc_float)
 
-        # # # prepare reward functions and multiply reward scales by dt
-        # # self.reward_functions, self.episode_sums = dict(), dict()
-        # # for name in self.reward_scales.keys():
-        # #     self.reward_scales[name] *= self.dt
-        # #     self.reward_functions[name] = getattr(self, "_reward_" + name)
-        # #     self.episode_sums[name] = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_float)
+        self.extras = {}
 
         # # initialize buffers
         self.init_goal_distance_buf = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
@@ -87,50 +82,53 @@ class ClothTransportEnv:
         self.reward_ovlp_distance = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"], self.tracer_mngr.info["num_tracers"]), device=gs.device, dtype=gs.tc_float)
         self.reward_ovstrch_distance = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"], self.tracer_mngr.info["num_tracers"]), device=gs.device, dtype=gs.tc_float)
 
-        # self.states_buf = torch.zeros((self.num_envs, self.num_states), device=gs.device, dtype=gs.tc_float)
-        # self.rew_buf = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_float)
-        # self.reset_buf = torch.ones((self.num_envs,), device=gs.device, dtype=gs.tc_int)
-        # self.episode_length_buf = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_int)
+        self.episode_length_buf = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_int)
+        self.episode_return = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_float)
+        self.episode_return_per_agent = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
 
-        # self.actions = torch.zeros((self.num_envs, self.num_actions), device=gs.device, dtype=gs.tc_float)
-        # self.last_actions = torch.zeros_like(self.actions)
-
-        # self.i = -1
-        # self.max = False
+        self.reward_functions, self.episode_sums = dict(), dict()
+        for name in self.reward_cfg["type"]:
+                    # #     self.reward_scales[name] *= self.dt
+            self.reward_functions[name] = getattr(self, "_reward_" + name)
+            self.episode_sums[name] = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
         
         self._pre_run_setup()
         self.reset()
-        self._step = 0
-
 
      
     def _pre_run_setup(self):
         #Function to wait for the objects to follow the physics and settle down before the simulation starts
-        #TODO: return this
-        # if self.env_cfg["visualize_target"]:  
-        #     self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
-        #     self.cloth.fix_cloth_particles(tracer_mngr=self.tracer_mngr)
+
+        if self.entities_cfg['cloth']['vizualize']:  
+            self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
+            self.cloth.fix_cloth_particles(tracer_mngr=self.tracer_mngr)
 
         load_env_time = 1/(self.dt*10)
         for i in range(int(load_env_time)):
             if self.env_cfg["visualize_target"]:  
                 self.target.set_pos(self.commands, zero_velocity=True)
-                # self.cloth.update_motion(tracer_mng=self.tracer_mngr)                
+            if self.entities_cfg['cloth']['vizualize']:
+                self.cloth.update_motion(tracer_mng=self.tracer_mngr)                
             self.scene.step()
 
     
     def reset(self):
         self._reset_idx(torch.arange(self.num_envs, device=gs.device))
+        if self.eval_mode:
+            self.trajectory_recorder.clear_data()
+            self.trajectory_recorder.set_goal_position(self.commands[..., :2])
+            self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
+        return self._get_states(), None, None, None
         
-        self.trajectory_recorder.clear_data()
-        self.trajectory_recorder.set_goal_position(self.commands[..., :2])
-        self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
+        
 
 
     def _reset_idx(self, envs_idx):
         if len(envs_idx) == 0:
             return
         self.tracer_mngr.reset_tracers(envs_idx)
+        if self.entities_cfg['cloth']['vizualize']:
+            self.cloth.update_motion(tracer_mng=self.tracer_mngr,envs_idx=envs_idx)
 
         self._resample_obstacles(envs_idx)
         self._resample_target(envs_idx)
@@ -138,34 +136,61 @@ class ClothTransportEnv:
         self.init_goal_distance_buf[envs_idx] = self._get_tracer_2_feature_distance(self.commands,env_idx=envs_idx)
         self.init_tracers_relative_distance_buf[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d')
         self.reward_ovlp_distance[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d') - self.reward_cfg["delta"]["ovlp"]
-        self.reward_ovstrch_distance[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d') + self.reward_cfg["delta"]["ovstrch"]
+        self.reward_ovstrch_distance[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d') + self.reward_cfg["delta"]["ovstrch"]   
 
-        
+        self.episode_length_buf[envs_idx] = 0     
 
-        
+        self.extras["episode"] = {}
+        self.extras["episode"]["total_avg_return"] = (torch.mean(self.episode_return[envs_idx]).item() / self.rl_cfg["episode_length"])
+        self.extras["episode"]["total_avg_per_agent_return"] = (torch.mean(self.episode_return_per_agent[envs_idx]).item() / self.rl_cfg["episode_length"])
+        for key in self.episode_sums.keys():
+            self.extras["episode"]["total_avg_rew" + key] = (
+                torch.mean(self.episode_sums[key][envs_idx]).item() / self.rl_cfg["episode_length"]
+            )
+            self.episode_sums[key][envs_idx] = 0.0
 
+        self.episode_return[envs_idx] = 0
+        self.episode_return_per_agent[envs_idx] = 0
 
-    def step(self, action):
+    def step(self, actions):
 
-        self._get_states()
-        print(self._reward_neighboor_formation())
-
-
-
-        # self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
-        # self._check_collisions()        
-        self.tracer_mngr.update_vel(action)
-
-           
+        self.tracer_mngr.update_vel(actions)
         if self.env_cfg["visualize_target"]:
-            # self.cloth.update_motion(tracer_mng=self.tracer_mngr)
             self.target.set_pos(self.commands, zero_velocity=True)
-        self.scene.step()
+
+        if self.entities_cfg['cloth']['vizualize']:
+            self.cloth.update_motion(tracer_mng=self.tracer_mngr)
 
         if self.entities_cfg['camera']['record']:
             for i in range(len(self.entities_cfg['camera']['pos'])):
                 self.camera[i].render()
 
+        self.scene.step()
+
+        self.episode_length_buf += 1
+        states = self._get_states()
+        rewards = self._rewards()
+
+        self.episode_return_per_agent += rewards
+        self.episode_return += torch.sum(torch.sum(rewards,dim=-1),dim=-1)
+        _, collision_envs_idx = self._check_collisions()
+        _,_,_, dones_envs_idx = self._at_target()
+
+        timeout_envs_idx = (self.episode_length_buf > self.max_episode_length)
+
+        self.extras["times_out"] = timeout_envs_idx.nonzero(as_tuple=False).reshape(-1)
+        self.extras["collisions"] = collision_envs_idx.nonzero(as_tuple=False).reshape(-1)
+        self.extras["dones"] = dones_envs_idx.nonzero(as_tuple=False).reshape(-1)
+        self.extras["states"] = states
+        self.extras["actions"] = actions
+
+        reset_envs_idx = collision_envs_idx | dones_envs_idx | timeout_envs_idx
+        self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
+
+        if self.eval_mode:
+            self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
+
+        return states, rewards, dones_envs_idx, self.extras    
 
     def start_recording(self):
         if self.entities_cfg['camera']['record']:
@@ -177,6 +202,15 @@ class ClothTransportEnv:
             for i in range(len(self.entities_cfg['camera']['pos'])):
                 video_filename = f"{self.env_cfg['log_dir']}/{self.entities_cfg['camera']['filename']+str(i)}.mp4"
                 self.camera[i].stop_recording(save_to_filename=video_filename, fps=60)
+
+    def get_return(self):
+        return self.episode_return.clone(), self.episode_return_per_agent.clone()
+    
+    def get_extras(self):
+        return self.extras
+    
+    def get_rewards(self):
+        return -self._reward_neighbor(), -self._reward_target(), -self._reward_obstacles()
 
     def _add_scene_entities(self):
         # add plane
@@ -201,7 +235,7 @@ class ClothTransportEnv:
         else:
             self.target = None
 
-        self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=False) #self.env_cfg["visualize_target"])  #TODO: return this
+        self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.entities_cfg['cloth']['vizualize'])
         self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.rl_cfg['n_agents'], num_envs=self.rl_cfg['n_env'])
         
     def _add_camera(self):
@@ -231,11 +265,11 @@ class ClothTransportEnv:
 
     def _eval_env(self):
         MIN_OBSTACLES = 1
-        MAX_OBSTACLES = 5
-        X_BOUNDARY = 50
-        Y_BOUNDARY = 50
-        OBSTACLES_RADIUS_RANGE = [0.2, 5] #from 20 cm to 5 meters 
-        
+        MAX_OBSTACLES = 15
+        X_BOUNDARY = 8
+        Y_BOUNDARY = 8
+        OBSTACLES_RADIUS_RANGE = [0.1, 0.5] #from 20 cm to 2 meters      
+
         self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
         self.num_obstacles = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
         self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
@@ -243,47 +277,27 @@ class ClothTransportEnv:
         self.info['num_obstacles'] = self.num_obstacles
         self.info['obstacles_radius_range'] = self.env_obstacle_radius_range
 
-    def _training_env(self): 
-        MIN_OBSTACLES = 1
-        MAX_OBSTACLES = 4
-        X_BOUNDARY = 50
-        Y_BOUNDARY = 50
-        OBSTACLES_RADIUS_RANGE = [0.2, 5] #from 20 cm to 5 meters 
-        
-        self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
-        self.num_obstacles = 5#int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
-        self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
-        self.info['env_bounds'] = self.env_bounds
-        self.info['num_obstacles'] = self.num_obstacles
-        self.info['obstacles_radius_range'] = self.env_obstacle_radius_range
-
-        #Wall to delimit simulation
-        # self.env_wall_box_size = (2,4,5) 
+        #  self.env_wall_box_size = (2,4,5) 
         # self.box = self.scene.add_entity(
         #     morph=gs.morphs.Box(pos=(-3,0,3),
         #                         size=self.env_wall_box_size,
         #                         visualization=self.env_cfg["visualize_target"]),
         # )
-        # self.scene.add_entity(
-        #     morph=gs.morphs.Box(pos=(0,-100,5),
-        #                         size=self.env_wall_box_size,
-        #                         visualization=self.env_cfg["visualize_target"]),
-        # )
-        # self.scene.add_entity(
-        #     morph=gs.morphs.Box(pos=(101,0,5),
-        #                         size=self.env_wall_box_size,
-        #                         euler=(0,0,90),
-        #                         visualization=self.env_cfg["visualize_target"]),
-        # )
-        # self.scene.add_entity(
-        #     morph=gs.morphs.Box(pos=(-101,0,5),
-        #                         size=self.env_wall_box_size,
-        #                         euler=(0,0,90),
-        #                         visualization=self.env_cfg["visualize_target"]),
-        # )
 
+    def _training_env(self): 
+        MIN_OBSTACLES = 1
+        MAX_OBSTACLES = 15
+        X_BOUNDARY = 8
+        Y_BOUNDARY = 8
+        OBSTACLES_RADIUS_RANGE = [0.1, 0.5] #from 20 cm to 2 meters 
         
-  
+        self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
+        self.num_obstacles = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
+        self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
+        self.info['env_bounds'] = self.env_bounds
+        self.info['num_obstacles'] = self.num_obstacles
+        self.info['obstacles_radius_range'] = self.env_obstacle_radius_range
+ 
     def _resample_obstacles(self, envs_idx, init=False):
 
         if init:
@@ -433,7 +447,7 @@ class ClothTransportEnv:
             self.obstacles.append(self.scene.add_entity(
                     morph=gs.morphs.Cylinder(pos=self.obstacle_pos[0,i].cpu().numpy(),
                                     visualization=self.env_cfg["visualize_target"],
-                                    height=5,
+                                    height=1.5,
                                     radius=self.obstacle_radii[0,i].cpu().numpy()),
             ))  
     
@@ -489,7 +503,7 @@ class ClothTransportEnv:
         if torch.any(collision_mask):
             collision_indices = collision_mask.nonzero(as_tuple=False)
             self.logger.warning(f"\U000026A0: Collision detected in at least one environment! in {collision_indices}")        
-        return distances, collision_mask
+        return distances, torch.any(torch.any(collision_mask,dim=-1),dim=-1)
     
 
     def _get_states(self):
@@ -541,22 +555,35 @@ class ClothTransportEnv:
                 )
         return states
         
+    def _at_target(self):
+        target_distance = self._get_tracer_2_feature_distance(self.commands, mode='2d')/self.init_goal_distance_buf
 
+        target_distance_idx = (self.reward_cfg["distances"]["goal"] < target_distance )
+        target_reached_idx = (target_distance < self.reward_cfg["distances"]["goal"])
+        target_reached_envs_idx = torch.any(torch.any(target_reached_idx,dim=-1),dim=-1)
+
+        return target_distance, target_distance_idx, target_reached_idx, target_reached_envs_idx
 
     
 
     #-------------------- Reward functions --------------------#
 
     def _rewards(self):
-        reward_neighbor = self._reward_neighboor()
-        reward_target = self._reward_target()
-        reward_obstacle = self._reward_obstacles()
+        reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1),device=gs.device, dtype=gs.tc_float)
+        for name, reward_func in self.reward_functions.items():
+            rew = reward_func()
+            reward += -rew
+            self.episode_sums[name] += -rew
 
-        return -reward_neighbor - reward_target - reward_obstacle
+        # reward_neighbor = self._reward_neighbor()
+        # reward_target = self._reward_target()
+        # reward_obstacle = self._reward_obstacles()
 
-    def _reward_neighboor(self):
-        reward_neigh_collision = self._reward_neighboor_collision()
-        reward_neigh_formation = self._reward_neighboor_formation()
+        return reward
+
+    def _reward_neighbor(self):
+        reward_neigh_collision = self._reward_neighbor_collision()
+        reward_neigh_formation = self._reward_neighbor_formation()
 
         return reward_neigh_collision + reward_neigh_formation
 
@@ -580,10 +607,8 @@ class ClothTransportEnv:
 
     def _reward_target(self):
         target_reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
-        target_distance = self._get_tracer_2_feature_distance(self.commands, mode='2d')/self.init_goal_distance_buf
 
-        target_distance_idx = (self.reward_cfg["distances"]["goal"] < target_distance )
-        target_reached_idx = (target_distance < self.reward_cfg["distances"]["goal"])
+        target_distance, target_distance_idx, target_reached_idx, _ = self._at_target()
 
         reward_in_target_distance = self.reward_cfg["weights"]["goal"]*target_distance
 
@@ -593,7 +618,7 @@ class ClothTransportEnv:
         return target_reward
 
     
-    def _reward_neighboor_collision(self):
+    def _reward_neighbor_collision(self):
         neighbor_collision_reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
         tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
         tracers_min_distances, _ = torch.min(tracers_distances, dim=2)
@@ -603,7 +628,7 @@ class ClothTransportEnv:
 
         return neighbor_collision_reward
 
-    def _reward_neighboor_formation(self):
+    def _reward_neighbor_formation(self):
         neighbor_formation_reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
 
         tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
