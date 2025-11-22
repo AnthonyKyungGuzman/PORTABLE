@@ -241,8 +241,8 @@ class TracerManager():
        
         return communication_state.bool()
 
-    def get_tracer_2_tracer_distance(self,use_radii=False, env_idx=None):
-        tracer_positions=self.get_tracers_pos(to_tensor=True)
+    def get_tracer_2_tracer_distance(self,use_radii=False, env_idx=None, mode='3d'):
+        tracer_positions=self.get_tracers_pos(to_tensor=True, mode=mode)
         rovers_1_expanded = tracer_positions.unsqueeze(2)
         rovers_2_expanded = tracer_positions.unsqueeze(1)
         difference = rovers_1_expanded - rovers_2_expanded

@@ -83,6 +83,10 @@ class ClothTransportEnv:
 
         # # initialize buffers
         self.init_goal_distance_buf = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
+        self.init_tracers_relative_distance_buf = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"], self.tracer_mngr.info["num_tracers"]), device=gs.device, dtype=gs.tc_float)
+        self.reward_ovlp_distance = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"], self.tracer_mngr.info["num_tracers"]), device=gs.device, dtype=gs.tc_float)
+        self.reward_ovstrch_distance = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"], self.tracer_mngr.info["num_tracers"]), device=gs.device, dtype=gs.tc_float)
+
         # self.states_buf = torch.zeros((self.num_envs, self.num_states), device=gs.device, dtype=gs.tc_float)
         # self.rew_buf = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_float)
         # self.reset_buf = torch.ones((self.num_envs,), device=gs.device, dtype=gs.tc_int)
@@ -96,6 +100,7 @@ class ClothTransportEnv:
         
         self._pre_run_setup()
         self.reset()
+        self._step = 0
 
 
      
@@ -126,10 +131,16 @@ class ClothTransportEnv:
         if len(envs_idx) == 0:
             return
         self.tracer_mngr.reset_tracers(envs_idx)
+
         self._resample_obstacles(envs_idx)
         self._resample_target(envs_idx)
         self._repositon_obstacle_entities(envs_idx)
         self.init_goal_distance_buf[envs_idx] = self._get_tracer_2_feature_distance(self.commands,env_idx=envs_idx)
+        self.init_tracers_relative_distance_buf[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d')
+        self.reward_ovlp_distance[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d') - self.reward_cfg["delta"]["ovlp"]
+        self.reward_ovstrch_distance[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d') + self.reward_cfg["delta"]["ovstrch"]
+
+        
 
         
 
@@ -137,7 +148,8 @@ class ClothTransportEnv:
     def step(self, action):
 
         self._get_states()
-        print(self._reward_neighboor_collision())
+        print(self._reward_neighboor_formation())
+
 
 
         # self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
@@ -503,7 +515,7 @@ class ClothTransportEnv:
         obstacle_angle[~obstacles_idx] = -torch.inf
 
         comm_graph = self.tracer_mngr.get_communication_graph(self.tracer_mngr.COMM_PROBABILITY)
-        tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance()
+        tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
         tracers_distances[~comm_graph] = torch.inf
 
         tracers_inf_mask = torch.all(torch.isinf(tracers_distances), dim=2)
@@ -543,8 +555,10 @@ class ClothTransportEnv:
         return -reward_neighbor - reward_target - reward_obstacle
 
     def _reward_neighboor(self):
-        self._reward_neighboor_collision()
-        self._reward_neighboor_formation()
+        reward_neigh_collision = self._reward_neighboor_collision()
+        reward_neigh_formation = self._reward_neighboor_formation()
+
+        return reward_neigh_collision + reward_neigh_formation
 
     def _reward_obstacles(self):
         obstacle_reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
@@ -581,14 +595,26 @@ class ClothTransportEnv:
     
     def _reward_neighboor_collision(self):
         neighbor_collision_reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
-        tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance()
+        tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
         tracers_min_distances, _ = torch.min(tracers_distances, dim=2)
 
         tracer_in_safe_distance_idx = (tracers_min_distances <= self.reward_cfg["distances"]["safe"])
-
         neighbor_collision_reward[tracer_in_safe_distance_idx] = self.reward_cfg["weights"]["neigh_collision"]
 
         return neighbor_collision_reward
 
     def _reward_neighboor_formation(self):
-        pass
+        neighbor_formation_reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
+
+        tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
+
+        ovlp_idx = (tracers_distances < self.reward_ovlp_distance) & (tracers_distances > self.reward_cfg["distances"]["safe"])
+        ovlp_idx = torch.any(ovlp_idx, dim=-1, keepdim=True)
+
+        ovstrch_idx = (self.reward_ovstrch_distance < tracers_distances)
+        ovstrch_idx = torch.any(ovstrch_idx, dim=-1, keepdim=True)
+
+        neighbor_formation_reward[ovlp_idx] = self.reward_cfg["weights"]["ovlp"]
+        neighbor_formation_reward[ovstrch_idx] = self.reward_cfg["weights"]["ovstrch"]
+
+        return neighbor_formation_reward
