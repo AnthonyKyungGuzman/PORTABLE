@@ -118,7 +118,7 @@ class ClothTransportEnv:
             self.trajectory_recorder.clear_data()
             self.trajectory_recorder.set_goal_position(self.commands[..., :2])
             self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
-        return self._get_states(), None, None, None
+        return self._get_states(), None
         
         
 

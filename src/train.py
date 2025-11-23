@@ -9,25 +9,37 @@ import torch
 
 def train(env_cfg, rl_cfg, logger):
 
-    logger.info(f"{TRAINING_STR} : Creating env ... ")
-    env = ClothTransportEnv(env_cfg=env_cfg,
+    logger.info(f"{TRAINING_STR} : Creating training env ... ")
+    train_env = ClothTransportEnv(env_cfg=env_cfg,
                             logger=logger,
                             show_viewer=env_cfg['sim']['show_viewer'])
-    logger.info(f"{TRAINING_STR} : Env created \U00002705 ")
-    logger.info(f"{TRAINING_STR} : Env info {env.get_env_info()}")
+    logger.info(f"{TRAINING_STR} : Training env created \U00002705 ")
+    logger.info(f"{TRAINING_STR} : Training env info {train_env.get_env_info()}")
+
+    logger.info(f"{TRAINING_STR} : Creating eval env ... ")
+    eval_env_cfg = env_cfg.copy()
+    eval_env_cfg['rl']['n_env'] = 1
+    eval_env = ClothTransportEnv(env_cfg=eval_env_cfg,
+                                logger=logger,
+                                show_viewer=eval_env_cfg['sim']['show_viewer'],
+                                eval_mode=True)
+    logger.info(f"{TRAINING_STR} : Eval env created \U00002705 ")
+    logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
+
+    
    
-    env.reset()
-    env.start_recording()
+    next_states, _ _= train_env.reset()
+    train_env.start_recording()
     # logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
-    action = torch.zeros((env_cfg['rl']['n_env'], env.tracer_mngr.info["num_tracers"], 2 ),device=gs.device, dtype=gs.tc_float)
+    action = torch.zeros((env_cfg['rl']['n_env'], train_env.tracer_mngr.info["num_tracers"], 2 ),device=gs.device, dtype=gs.tc_float)
     action[:,:,0] = -50
     action[:,:,1] = 50
     for i in tqdm(range(300)):
-        env.step(action)
+        next_states, rewards, dones, extras  = train_env.step(action)
 
-    env.get_return()
-    env.get_extras()
-    env.get_rewards() #getting each component of the reward for debug purposes
+    train_env.get_return()
+    train_env.get_extras()
+    train_env.get_rewards() #getting each component of the reward for debug purposes
     # eval = 1
     # for i in range(env_cfg['rl']['n_env']):
     #     env.trajectory_recorder.plot_trajectories(env_idx=i,
@@ -39,7 +51,7 @@ def train(env_cfg, rl_cfg, logger):
         
         
     # env.trajectory_recorder.save_data(filename=f"all_envs_ckpt_{eval}")
-    env.stop_recording()
+    train_env.stop_recording()
     
 
 
