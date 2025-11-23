@@ -10,6 +10,7 @@ def parse_args():
     parser.add_argument("-t", "--eval", action="store_true", default=False)
     parser.add_argument("-l", "--log_level",type=str, default=-1) 
     parser.add_argument("-p", "--params",type=str, default="env.yaml")
+    parser.add_argument("-rl", "--rl_params",type=str, default="pimarl.yaml")
     parser.add_argument("-pick", "--pickle_file",type=str, default="none") #input the folder name where the pickle file is located
 
     return parser.parse_args()
@@ -39,7 +40,8 @@ def setup_config(args, logger):
 
 def get_cfgs(args):
     env_cfg = get_env_cfg(args)
-    rl_cfg = get_rl_cfg()
+    rl_cfg = get_rl_cfg(args)
+    rl_cfg["rl"]["seed"] = env_cfg["sim"]["seed"]
     return env_cfg, rl_cfg
 
 def get_env_cfg(args):
@@ -53,7 +55,9 @@ def get_env_cfg(args):
 
     return env_params
 
-def get_rl_cfg():
-    rl_cfg = None
+def get_rl_cfg(args):
+    paramsFile ="configs/"+args.rl_params
+    with open(paramsFile, "r") as file:
+        rl_cfg = yaml.safe_load(file)
     return rl_cfg
 

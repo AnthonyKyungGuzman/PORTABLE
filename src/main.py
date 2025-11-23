@@ -4,6 +4,7 @@ from utils import getLogger
 from params import parse_args, setup_config
 import genesis as gs
 import torch
+import numpy as np
 
 
 def main(args):
@@ -22,6 +23,7 @@ def main(args):
     
     torch.manual_seed(env_cfg['sim']['seed'])
     torch.cuda.manual_seed(env_cfg['sim']['seed'])
+    np.random.seed(env_cfg['sim']['seed'])
 
     if args.eval:
         eval(env_cfg, rl_cfg, logger)

@@ -3,7 +3,6 @@ from env.env import ClothTransportEnv
 from utils import TRAINING_STR
 
 from tqdm import tqdm
-
 import torch
 
 
@@ -11,27 +10,28 @@ def train(env_cfg, rl_cfg, logger):
 
     logger.info(f"{TRAINING_STR} : Creating training env ... ")
     train_env = ClothTransportEnv(env_cfg=env_cfg,
-                            logger=logger,
+                                  rl_cfg=rl_cfg,
+                                logger=logger,
                             show_viewer=env_cfg['sim']['show_viewer'])
     logger.info(f"{TRAINING_STR} : Training env created \U00002705 ")
     logger.info(f"{TRAINING_STR} : Training env info {train_env.get_env_info()}")
 
-    logger.info(f"{TRAINING_STR} : Creating eval env ... ")
-    eval_env_cfg = env_cfg.copy()
-    eval_env_cfg['rl']['n_env'] = 1
-    eval_env = ClothTransportEnv(env_cfg=eval_env_cfg,
-                                logger=logger,
-                                show_viewer=eval_env_cfg['sim']['show_viewer'],
-                                eval_mode=True)
-    logger.info(f"{TRAINING_STR} : Eval env created \U00002705 ")
-    logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
+
+    # logger.info(f"{TRAINING_STR} : Creating eval env ... ")
+    # eval_env = ClothTransportEnv(env_cfg=env_cfg,
+    #                             rl_cfg=rl_cfg,
+    #                             logger=logger,
+    #                             show_viewer=env_cfg['sim']['show_viewer'],
+    #                             eval_mode=True)
+    # logger.info(f"{TRAINING_STR} : Eval env created \U00002705 ")
+    # logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
 
     
    
-    next_states, _ _= train_env.reset()
+    states , _= train_env.reset()
     train_env.start_recording()
     # logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
-    action = torch.zeros((env_cfg['rl']['n_env'], train_env.tracer_mngr.info["num_tracers"], 2 ),device=gs.device, dtype=gs.tc_float)
+    action = torch.zeros((rl_cfg['rl']['n_env'], train_env.tracer_mngr.info["num_tracers"], 2 ),device=gs.device, dtype=gs.tc_float)
     action[:,:,0] = -50
     action[:,:,1] = 50
     for i in tqdm(range(300)):
