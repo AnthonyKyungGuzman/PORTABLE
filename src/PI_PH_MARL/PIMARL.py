@@ -95,6 +95,88 @@ class Attention_preprocessor(nn.Module):
              torch.kron(laplacian, torch.ones((1, 1, self.output_dim), device=self.device))
              .reshape(x.shape[0], self.na, -1)).mean(dim=1).reshape(-1, self.na, self.output_dim)
         return x
+    
+
+
+class Attention_LEMURS(nn.Module):
+    def __init__(self, input_dim, output_dim, hidden_dim, na, device):
+        super().__init__()
+
+        self.device = device
+        self.activation_soft = nn.Softmax(dim=2)
+        self.activation_softA = nn.Softmax(dim=1)
+        self.activation_swish = nn.SiLU()
+        self.activation_sigmo = nn.Sigmoid()
+        self.activation_relu = nn.ReLU()
+        self.activation_tanh = nn.Tanh()
+        self.input_dim = input_dim
+        self.output_dim = output_dim
+        self.hidden_dim = hidden_dim
+        self.na = na
+
+        # Initialized to avoid unstable training
+        self.Aq_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+        self.Ak_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+        self.Av_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+
+        self.Aq_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+        self.Ak_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+        self.Av_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+
+        self.Bq_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+        self.Bk_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+        self.Bv_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+
+        self.Bq_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+        self.Bk_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+        self.Bv_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+
+        self.mlp_in = MLP(
+            input_dim,
+            [2 * hidden_dim]
+        ).to(device)
+
+        self.mlp_hidden_4 = MLP(
+            2 * hidden_dim,
+            [hidden_dim]
+        ).to(device)
+
+        self.mlp_out = MLP(
+            hidden_dim,
+            [output_dim]
+        ).to(device)
+
+    def forward(self, x):
+        self.na = x.shape[1]
+        x = self.mlp_in(x.reshape(-1, self.input_dim)).reshape(x.shape[0], self.na, -1)
+
+        Q = self.activation_swish(
+            torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+            + self.Bq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+        K = self.activation_swish(
+            torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+            + self.Bk_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+        V = self.activation_swish(
+            torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+            + self.Bv_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+
+        x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+        x = self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).reshape(x.shape[0], self.na, -1)
+
+        Q = self.activation_swish(
+            torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+            + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+        K = self.activation_swish(
+            torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+            + self.Bk_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+        V = self.activation_swish(
+            torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+            + self.Bv_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+
+        x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+        return self.mlp_out(x.mean(dim=1)).reshape(-1, self.na, self.output_dim)
 
 
 class PIMARL_actor(nn.Module):
@@ -105,22 +187,13 @@ class PIMARL_actor(nn.Module):
         self.num_envs = actor_config["num_envs"]
         self.scenario_name = actor_config["scenario_name"]
         self.na = actor_config["n_agents"]
-        if self.scenario_name == "food_collection_vmas" or (self.scenario_name == "simple_spread_food" and not actor_config["preprocessor"]) or self.scenario_name == "simple_spread":
-            self.observation_dim_per_agent = 6
-        elif self.scenario_name == "grassland_vmas" or self.scenario_name == "adversarial_vmas":
-            if actor_config["preprocessor"]:
-                self.observation_dim_per_agent = 10
-            else:
-                self.observation_dim_per_agent = 8
-        elif self.scenario_name == "simple_spread_food" and actor_config["preprocessor"]:
-            self.observation_dim_per_agent = 8
-        else:
-            self.observation_dim_per_agent = actor_config["observation_dim_per_agent"]
+       
+        self.observation_dim_per_agent = actor_config["observation_dim_per_agent"]
         self.action_dim_per_agent = actor_config["action_dim_per_agent"]
         self.r_communication = actor_config["r_communication"]
         self.batch_size = actor_config["batch_size"]
-        self.ratio = actor_config["ratio"]
-        self.ratio_eval = actor_config["ratio_eval"]
+        # self.ratio = actor_config["ratio"]
+        # self.ratio_eval = actor_config["ratio_eval"]
         self.epsilon = 1e-6
         self.drag = 0.25  # From VMAS
         self.state_dim_per_agent = 4
@@ -214,14 +287,6 @@ class PIMARL_actor(nn.Module):
             state = x
         state_h_mean = torch.clone(state).reshape(-1, self.observation_dim_per_agent)
 
-        # Reshape and normalize inputs
-        if self.scenario_name == "simple_spread_food":
-            state[:, :, 0:2] *= self.ratio/self.ratio_eval
-            state[:, :, 4:6] *= self.ratio/self.ratio_eval
-            state_h_mean[:, 0:2] *= self.ratio/self.ratio_eval
-            state_h_mean[:, 4:6] *= self.ratio/self.ratio_eval
-
-
         state = state.repeat(1, self.na, 1)
         state = state.reshape(-1, self.na, self.observation_dim_per_agent)
         state = (laplacian * state)
@@ -261,10 +326,7 @@ class PIMARL_actor(nn.Module):
         # if torch.isnan(u_mean).any() or torch.isnan(u_log_std).any():
         #     u_mean = 2.0 * (torch.rand(u_mean.shape, device=self.device) - 0.5)
         #     u_log_std = 2.0 * (torch.rand(u_log_std.shape, device=self.device) - 0.5)
-        if self.scenario_name == "grassland_vmas" or self.scenario_name == "adversarial_vmas":
-            return SquashedNormal(u_mean[:, int(self.na/2):, :], u_log_std[:, int(self.na/2):, :].exp())
-        else:
-            return SquashedNormal(u_mean, u_log_std.exp())
+        return SquashedNormal(u_mean, u_log_std.exp())
 
 
 class PIMARL_qvalue(nn.Module):

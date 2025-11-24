@@ -85,10 +85,10 @@ class SAC():
                             "gamma": self.rl_cfg["gamma"],
                             # Initial entropy multiplier. Default is 1.0.
                             "alpha_init": self.rl_cfg["alpha_init"],
-                            "alpha_min": torch.Tensor([self.rl_cfg["alpha_min"]]).to(gs.device),
-                            "alpha_max": torch.Tensor([self.rl_cfg["alpha_min"]]).to(gs.device),
+                            "alpha_min": torch.Tensor([self.rl_cfg["min_alpha"]]).to(gs.device),
+                            "alpha_max": torch.Tensor([self.rl_cfg["max_alpha"]]).to(gs.device),
                             "alpha": torch.Tensor([self.rl_cfg["alpha_init"]]).to(gs.device),
-                            "lr_alpha": self.rl_cfg["lr_alpha"],
+                            "lr_alpha": float(self.rl_cfg["lr_alpha"]),
                             "target_entropy": -self.rl_cfg["n_actions"], #TODO: see why that is
                             # Tau
                             "tau": self.rl_cfg["tau"],
@@ -98,8 +98,8 @@ class SAC():
         self.sac_config["alpha"].requires_grad = True
 
         """ Setup Optimizer """
-        self.optimizer_policy = torch.optim.Adam(self.actor_net.parameters(), self.rl_cfg['lr'])
-        self.optimizer_q_value = torch.optim.Adam(list(self.q_value_net_1.parameters()) + list(self.q_value_net_2.parameters()), self.rl_cfg['lr'])
+        self.optimizer_policy = torch.optim.Adam(self.actor_net.parameters(), float(self.rl_cfg['lr']))
+        self.optimizer_q_value = torch.optim.Adam(list(self.q_value_net_1.parameters()) + list(self.q_value_net_2.parameters()), float(self.rl_cfg['lr']))
         self.optimizer_alpha = torch.optim.Adam([self.sac_config["alpha"]], self.sac_config["lr_alpha"])
 
         """ Setup Replay Buffer """
@@ -140,6 +140,7 @@ class SAC():
                             }
         
         self.current_frame = 0 
+        self._eval_mode()
 
 
     def _eval_mode(self):
@@ -158,7 +159,7 @@ class SAC():
     def get_current_frame(self):
         return self.current_frame
 
-    def act(self,states):
+    def act(self,states,action_distribution=False):
         # If not enough data in the replay buffer
         if self.current_frame < self.collector_config["init_random_frames"]:
 
@@ -168,7 +169,10 @@ class SAC():
                                     ) - 0.5
                         ) * 2.0
         else:
-            actions = self.actor_net(states).rsample()
+            if action_distribution:
+                actions = self.actor_net(states)
+            else:
+                actions = self.actor_net(states).rsample()
         return actions
 
     def train(self):
@@ -198,7 +202,7 @@ class SAC():
                 self._train_alpha(log_probs)
 
                 # Update target networks
-                self._update_nets(self)
+                self._update_nets()
 
                 # Store rewards
                 rb_rewards.append(self.sac_config["reward_scaling"] * b_rews.sum(dim=1).mean())
@@ -311,8 +315,8 @@ class SAC():
         # Update replay buffer with the new experiences
         self.replay_buffer.add(states.detach().cpu().numpy(),
                                actions.detach().cpu().numpy(),
-                               torch.stack(rews).transpose(0, 1).detach().cpu().numpy(),
-                               torch.stack(next_states).transpose(0, 1).detach().cpu().numpy(),
+                               rews.detach().cpu().numpy(),
+                               next_states.detach().cpu().numpy(),
                                dones.detach().cpu().numpy())
 
         rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2  = self.train()

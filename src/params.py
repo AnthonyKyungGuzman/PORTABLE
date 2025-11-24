@@ -2,6 +2,7 @@ import yaml
 import pickle
 import argparse
 from utils import parse_bool
+import os
 
 def parse_args():
     parser = argparse.ArgumentParser()
@@ -35,6 +36,9 @@ def setup_config(args, logger):
 
     env_cfg['sim']['log_dir'] = args.log_dir
     rl_cfg['rl']['log_dir'] = args.log_dir
+    rl_cfg['rl']['eval_dir'] = rl_cfg['rl']['log_dir'] + "/eval"
+    os.makedirs(rl_cfg['rl']['eval_dir'],exist_ok=True)
+
     logger.info(f"{log_mode_str} : Env params - {env_cfg}")
     logger.info(f"{log_mode_str} : RL params - {rl_cfg}")
 
@@ -56,7 +60,6 @@ def get_env_cfg(args):
     env_params['sim']['logging_level'] =  env_params['sim']['logging_level']  if args.log_level == -1 else args.log_level
     env_params['sim']['logging_level'] = 'INFO' if env_params['sim']['logging_level'] == 'None' else env_params['sim']['logging_level']
     env_params['sim']['show_viewer'] =  env_params['sim']['show_viewer']  if args.vis == -1 else args.vis
-    env_params['sim']["visualize_target"] = env_params['sim']['show_viewer']
 
     return env_params
 

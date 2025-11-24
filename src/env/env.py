@@ -14,6 +14,8 @@ class ClothTransportEnv:
     MIN_HEIGHT_OBSTACLE_INIT = 0.8 #if obstacles not initialized at minimum this height objects bounce and go away
     COLLISION_THRESHOLD = 0.05
     def __init__(self, env_cfg, rl_cfg, logger, show_viewer=False, eval_mode=False):
+        
+        env_cfg['sim']["visualize_target"] = show_viewer
 
         self.env_cfg = env_cfg['sim']
         self.rl_cfg = rl_cfg['rl']
@@ -21,6 +23,8 @@ class ClothTransportEnv:
         self.entities_cfg = env_cfg['sim']['entities']
         self.logger = logger
         self.info = {}
+
+
 
         self.eval_mode = eval_mode
                 
@@ -67,6 +71,7 @@ class ClothTransportEnv:
         
         self.scene.build(n_envs=self.num_envs) #env_spacing=(5,5)
 
+        self.scale_action = 5.0  #TODO: Add this to params
 
         self.commands = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float)
         self.GOAL_RADII = torch.full((self.num_envs,1),self.GOAL_RADIUS,device=gs.device,dtype=gs.tc_float)
@@ -148,6 +153,8 @@ class ClothTransportEnv:
 
     def step(self, actions):
 
+        actions = self.scale_action * actions
+
         self.tracer_mngr.update_vel(actions)
         if self.env_cfg["visualize_target"]:
             self.target.set_pos(self.commands, zero_velocity=True)
@@ -184,7 +191,7 @@ class ClothTransportEnv:
         if self.eval_mode:
             self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
 
-        return states, rewards, dones_envs_idx, self.extras    
+        return states, rewards.squeeze(-1), dones_envs_idx, self.extras    
 
     def start_recording(self):
         if self.entities_cfg['camera']['record']:
@@ -204,7 +211,7 @@ class ClothTransportEnv:
         return self.extras
     
     def get_rewards(self):
-        return -self._reward_neighbor(), -self._reward_target(), -self._reward_obstacles()
+        return -self._reward_neighbor().squeeze(-1), -self._reward_target().squeeze(-1), -self._reward_obstacles().squeeze(-1)
 
     def _add_scene_entities(self):
         # add plane
@@ -230,7 +237,7 @@ class ClothTransportEnv:
             self.target = None
 
         self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.entities_cfg['cloth']['vizualize'])
-        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.rl_cfg['n_agents'], num_envs=self.rl_cfg['n_env'])
+        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.rl_cfg['n_agents'], num_envs=self.num_envs)
         
     def _add_camera(self):
         if self.env_cfg["visualize_target"]:
@@ -506,8 +513,8 @@ class ClothTransportEnv:
 
         obstacles_idx = (obstacle_distance  <= self.reward_cfg["distances"]["obs"])
 
-        obstacle_distance[~obstacles_idx] = -torch.inf
-        obstacle_angle[~obstacles_idx] = -torch.inf
+        obstacle_distance[~obstacles_idx] = -1 #-torch.inf
+        obstacle_angle[~obstacles_idx] = -10 #-torch.inf
 
         comm_graph = self.tracer_mngr.get_communication_graph(self.tracer_mngr.COMM_PROBABILITY)
         tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
@@ -523,7 +530,7 @@ class ClothTransportEnv:
         min_distances_idx = tracers_min_distances_idx.unsqueeze(-1).unsqueeze(-1).expand(-1, -1, 1, 2)
         tracers_neigh_pos = torch.gather(target_tensor, dim=2, index=min_distances_idx).squeeze(2)
         tracers_inf_mask = tracers_inf_mask.unsqueeze(-1).expand(-1, -1, 2)
-        tracers_neigh_pos = tracers_neigh_pos.masked_fill(tracers_inf_mask, -torch.inf)
+        tracers_neigh_pos = tracers_neigh_pos.masked_fill(tracers_inf_mask, -1)#torch.inf)
 
         states =torch.cat((tracers_pos,
                    tracers_vel,

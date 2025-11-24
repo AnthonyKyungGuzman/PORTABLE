@@ -11,10 +11,10 @@ class ClothManager():
     def __init__(self, scene, entities_cfg, display=True, position=(0.0,0.0)): 
         self.info= {}
         self.info['dim'] = torch.tensor( self.dim + [self.z_starting_value] , device=gs.device, dtype=gs.tc_float) 
-        scale_val = float(entities_cfg['cloth']['scale'][0] + (entities_cfg['cloth']['scale'][1] - entities_cfg['cloth']['scale'][0]) * torch.rand(entities_cfg['cloth']['n_cloths'])) #getting random scale value 
+        scale_val = float(entities_cfg['cloth']['scale'][0] + (entities_cfg['cloth']['scale'][1] - entities_cfg['cloth']['scale'][0]) * torch.rand(entities_cfg['cloth']['n_cloths'],device=gs.device)) #getting random scale value 
         self.info['scale'] = (scale_val, scale_val,1) #using same value to scale x and y
-        self.info['rho'] = float(entities_cfg['cloth']['rho'] * torch.rand(entities_cfg['cloth']['n_cloths']))
-        self.info['scaled_dim'] = self.info['dim']*torch.tensor(self.info['scale'])
+        self.info['rho'] = float(entities_cfg['cloth']['rho'] * torch.rand(entities_cfg['cloth']['n_cloths'], device=gs.device))
+        self.info['scaled_dim'] = self.info['dim']*torch.tensor(self.info['scale'], device=gs.device)
         self.info['position'] = (position[0], position[1], self.z_starting_value ) 
 
         self.info['corner_particle_pos'] = None

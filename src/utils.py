@@ -215,7 +215,7 @@ class TrajectoryRecorder:
             if len(link) != 2 or link[0] >= self.num_rovers or link[1] >= self.num_rovers:
                  raise ValueError("Every joint should be a tuple of 2 valid indexes of the rover.")
         self._mesh_topology = topology
-        self.logger.info(f"Mesh topology stablished de malla establecida with {len(topology)} joints.")
+        self.logger.info(f"Mesh topology stablished with {len(topology)} joints.")
     
 
     def plot_trajectories(

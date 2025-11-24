@@ -8,13 +8,11 @@ from PI_PH_MARL.SAC import SAC
 import numpy as np
 
 
+
 MEAN_CUM_REWS = []
 STD_CUM_REWS  = []
 
 def train(env_cfg, rl_cfg, logger):
-
-    if env_cfg["args"].wandb:
-        import wandb
 
     logger.info(f"{TRAINING_STR} : Creating training env ... ")
     train_env = ClothTransportEnv(env_cfg=env_cfg,
@@ -24,15 +22,14 @@ def train(env_cfg, rl_cfg, logger):
     logger.info(f"{TRAINING_STR} : Training env created \U00002705 ")
     logger.info(f"{TRAINING_STR} : Training env info {train_env.get_env_info()}")
 
-    rl_cfg['rl']['eval_dir'] = rl_cfg['rl']['log_dir'] + "/eval"
-
     rewards_train_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env'], device=gs.device)
     neighbor_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env'], device=gs.device)
     obstacle_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env'], device=gs.device)
     target_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env'], device=gs.device)
 
+    
     logger.info(f"{TRAINING_STR} : Creating eval env ... ")
-    eval_env = ClothTransportEnv(env_cfg=env_cfg,
+    eval_env = ClothTransportEnv(env_cfg=env_cfg.copy(),
                                 rl_cfg=rl_cfg,
                                 logger=logger,
                                 show_viewer=False,#env_cfg['sim']['show_viewer'],
@@ -41,7 +38,7 @@ def train(env_cfg, rl_cfg, logger):
     logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
 
     agent = SAC(rl_cfg=rl_cfg, logger=logger)
-   
+  
     states , _= train_env.reset()
     train_env.start_recording()
     logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
@@ -57,7 +54,6 @@ def train(env_cfg, rl_cfg, logger):
         agent.update(states, actions, next_states, rewards, dones, extras)
         states = next_states
 
-        
         #logging
         rewards_train_mavg.add_reward(torch.sum(rewards,dim=-1))
 
@@ -67,40 +63,41 @@ def train(env_cfg, rl_cfg, logger):
         target_reward_mavg.add_reward(torch.sum(reward_target,dim=-1))
         obstacle_reward_mavg.add_reward(torch.sum(reward_obstacles,dim=-1))
 
-        if agent.get_current_frame() % rl_cfg["save_trainer_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
+        if agent.get_current_frame() % rl_cfg["rl"]["save_trainer_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
             agent.save()
-            logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards: {torch.sum(rewards,dim=-1)}" )
+            logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards: {torch.sum(torch.sum(rewards,dim=-1),dim=-1)}" )
             logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards envs avg: {torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env']}" )
             if env_cfg["args"].wandb:
+                import wandb
                 reward_envs = torch.sum(rewards,dim=-1)
                 reward_envs_neighbor = torch.sum(reward_neighbor,dim=-1)
                 reward_envs_target = torch.sum(reward_target,dim=-1)
                 reward_envs_obstacles = torch.sum(reward_obstacles,dim=-1)
-                for env_idx in range(rl_cfg['rl']['n_env']):
-                    reward_str = "reward_"+str(env_idx)
-                    reward_ma_str = "reward_ma_"+str(env_idx)
-                    reward_std_str = "reward_std_"+str(env_idx)
-                    neighbor_reward_str = "neighbor_reward_"+str(env_idx)
-                    obstacle_reward_str = "obstacle_reward_"+str(env_idx)
-                    target_reward_str = "target_reward_"+str(env_idx)
-                    neighbor_reward_ma_str = "neighbor_reward_ma_"+str(env_idx)
-                    obstacle_reward_ma_str = "obstacle_reward_ma_"+str(env_idx)
-                    target_reward_ma_str = "target_reward_ma_"+str(env_idx)
-                    neighbor_reward_std_str = "neighbor_reward_std_"+str(env_idx)
-                    obstacle_reward_std_str = "obstacle_reward_std_"+str(env_idx)
-                    target_reward_std_str = "target_reward_std_"+str(env_idx)
-                    wandb.log({reward_str: reward_envs[env_idx], 
-                               reward_ma_str:  rewards_train_mavg.get_average()[env_idx], 
-                               reward_std_str: rewards_train_mavg.get_std_dev()[env_idx],
-                               neighbor_reward_str: reward_envs_neighbor[env_idx],
-                               obstacle_reward_str: reward_envs_obstacles[env_idx],
-                               target_reward_str: reward_envs_target[env_idx],
-                               neighbor_reward_ma_str: neighbor_reward_mavg.get_average()[env_idx],
-                               obstacle_reward_ma_str: obstacle_reward_mavg.get_average()[env_idx],
-                               target_reward_ma_str: target_reward_mavg.get_average()[env_idx],
-                               neighbor_reward_std_str: neighbor_reward_mavg.get_global_std_dev()[env_idx],
-                               obstacle_reward_std_str: obstacle_reward_mavg.get_std_dev()[env_idx],
-                               target_reward_std_str: target_reward_mavg.get_global_std_dev()[env_idx]})
+                # for env_idx in range(rl_cfg['rl']['n_env']):
+                #     reward_str = "reward_"+str(env_idx)
+                #     reward_ma_str = "reward_ma_"+str(env_idx)
+                #     reward_std_str = "reward_std_"+str(env_idx)
+                #     neighbor_reward_str = "neighbor_reward_"+str(env_idx)
+                #     obstacle_reward_str = "obstacle_reward_"+str(env_idx)
+                #     target_reward_str = "target_reward_"+str(env_idx)
+                #     neighbor_reward_ma_str = "neighbor_reward_ma_"+str(env_idx)
+                #     obstacle_reward_ma_str = "obstacle_reward_ma_"+str(env_idx)
+                #     target_reward_ma_str = "target_reward_ma_"+str(env_idx)
+                #     neighbor_reward_std_str = "neighbor_reward_std_"+str(env_idx)
+                #     obstacle_reward_std_str = "obstacle_reward_std_"+str(env_idx)
+                #     target_reward_std_str = "target_reward_std_"+str(env_idx)
+                #     wandb.log({reward_str: reward_envs[env_idx], 
+                #                reward_ma_str:  rewards_train_mavg.get_average()[env_idx], 
+                #                reward_std_str: rewards_train_mavg.get_std_dev()[env_idx],
+                #                neighbor_reward_str: reward_envs_neighbor[env_idx],
+                #                obstacle_reward_str: reward_envs_obstacles[env_idx],
+                #                target_reward_str: reward_envs_target[env_idx],
+                #                neighbor_reward_ma_str: neighbor_reward_mavg.get_average()[env_idx],
+                #                obstacle_reward_ma_str: obstacle_reward_mavg.get_average()[env_idx],
+                #                target_reward_ma_str: target_reward_mavg.get_average()[env_idx],
+                #                neighbor_reward_std_str: neighbor_reward_mavg.get_std_dev()[env_idx],
+                #                obstacle_reward_std_str: obstacle_reward_mavg.get_std_dev()[env_idx],
+                #                target_reward_std_str: target_reward_mavg.get_std_dev()[env_idx]})
                 wandb.log({"reward_all_envs_ma": rewards_train_mavg.get_global_average(), 
                            "reward_all_envs_std":  rewards_train_mavg.get_global_std_dev(),
                            "reward_neighbor_all_envs_ma": neighbor_reward_mavg.get_global_average(),
@@ -109,20 +106,26 @@ def train(env_cfg, rl_cfg, logger):
                            "reward_obstacle_all_envs_std": obstacle_reward_mavg.get_global_std_dev(),
                            "reward_target_all_envs_ma": target_reward_mavg.get_global_average(),
                            "reward_target_all_envs_std": target_reward_mavg.get_global_std_dev(),
+                           "reward_all_envs_avg": torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env'],
+                           "reward_all_envs_sum": torch.sum(torch.sum(rewards,dim=-1),dim=-1),
                            "frame": agent.get_current_frame()})
-                   
-        evaluate(rl_cfg, agent, eval_env, logger)
-        
+                
+    #     agent_queue.put(agent)
 
-    # train_env.get_return()
-    # train_env.get_extras()
+    #     continue_queue.get()   
+    #     continue_queue.task_done()
+    
+    # agent_queue.put(STOP_SIGNAL)
+    # eval_thread.join()
+        evaluate(rl_cfg, logger, agent, eval_env)
+    
    
-
     train_env.stop_recording()
     
 
 
-def evaluate(rl_cfg, agent, env, logger, rewards_collector):
+def evaluate(rl_cfg, logger, agent, env):#(rl_cfg, agent, env, logger):
+
     # Evaluate if considered
     if agent.get_current_frame() % rl_cfg["rl"]["evaluation_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
         rewards_eval_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
@@ -138,45 +141,44 @@ def evaluate(rl_cfg, agent, env, logger, rewards_collector):
                 eval_obs, _ = env.reset()
                 eval_cum_rew = 0
                 while not any(eval_dones) and time_step < rl_cfg["rl"]["max_frames_eval"]:
-                    eval_obs = torch.stack(eval_obs)
-                    if len(eval_obs.shape) == 3:
-                        eval_obs = eval_obs.squeeze(1)
-                    eval_obs = eval_obs.unsqueeze(0)
-                    eval_action_distribution = agent.act(eval_obs)
+                    # eval_obs = torch.stack(eval_obs)
+                    # if len(eval_obs.shape) == 3:
+                    #     eval_obs = eval_obs.squeeze(1)
+                    # eval_obs = eval_obs.unsqueeze(0)
+                    eval_action_distribution = agent.act(eval_obs,action_distribution=True)
                     eval_actions = eval_action_distribution.mean
                     eval_obs, eval_rews, eval_dones, eval_info = env.step(eval_actions)
                     time_step += 1
-                    eval_cum_rew += (rl_cfg["rl"]["reward_scaling"] * torch.stack(eval_rews).sum()).item()
+                    eval_cum_rew += (rl_cfg["rl"]["reward_scaling"] * torch.sum(eval_rews,dim=-1)).item()
                     cum_rew[episode] = eval_cum_rew
-                    rewards_eval_mavg.add_reward(eval_cum_rew)
+                    rewards_eval_mavg.add_reward(torch.tensor((eval_cum_rew,),device=gs.device,dtype=gs.tc_float))
                     reward_neighbor, reward_target, reward_obstacles =env.get_rewards()
                     neighbor_reward_mavg.add_reward(torch.sum(reward_neighbor,dim=-1))
                     obstacle_reward_mavg.add_reward(torch.sum(reward_obstacles,dim=-1))
                     target_reward_mavg.add_reward(torch.sum(reward_target,dim=-1))
 
-
-
-        env.trajectory_recorder.plot_trajectories(env_idx=0,
-                                                figure_title=f"Tracer Trajectory Eval: {int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}",
+                env.trajectory_recorder.plot_trajectories(env_idx=0,
+                                                figure_title=f"Tracer Trajectory Eval: {int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])} EP: {episode}",
                                                 show_plot=False,
-                                                file_name=f"ckpt_{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}")
+                                                file_name=f"ckpt_{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}_ep_{episode}")
     
-        env.trajectory_recorder.save_data(filename=f"ckpt_{int(agent.get_current_frame() / rl_cfg['rl']['evaluation_interval'])}")
+                env.trajectory_recorder.save_data(filename=f"ckpt_{int(agent.get_current_frame() / rl_cfg['rl']['evaluation_interval'])}_ep_{episode}")
         
         mean_cum_rew = np.mean(cum_rew)
         std_cum_rew = np.std(cum_rew)
         if rl_cfg["args"].wandb:
+            import wandb
             wandb.log({"eval_reward_avg": mean_cum_rew, 
-                       "eval_reward_std":  std_cum_rew, 
-                       "eval_instance": int(agent.get_current_frame() / rl_cfg["rl"]["evaluation_interval"]),
-                       "eval_reward_ma": rewards_eval_mavg.get_average(),
-                       "eval_reward_std": rewards_eval_mavg.get_std_dev(),
-                       "eval_reward_obstacle_ma": obstacle_reward_mavg.get_average(),
-                       "eval_reward_obstacle_std": obstacle_reward_mavg.get_std_dev(),
-                       "eval_reward_neighbor_ma": neighbor_reward_mavg.get_average(),
-                       "eval_reward_obstacle_std": neighbor_reward_mavg.get_std_dev(),
-                       "eval_reward_target_ma": target_reward_mavg.get_average(),
-                       "eval_reward_target_std": target_reward_mavg.get_std_dev()})
+                    "eval_reward_std":  std_cum_rew, 
+                    "eval_instance": int(agent.get_current_frame() / rl_cfg["rl"]["evaluation_interval"]),
+                    "eval_reward_ma": rewards_eval_mavg.get_average(),
+                    "eval_reward_std": rewards_eval_mavg.get_std_dev(),
+                    "eval_reward_obstacle_ma": obstacle_reward_mavg.get_average(),
+                    "eval_reward_obstacle_std": obstacle_reward_mavg.get_std_dev(),
+                    "eval_reward_neighbor_ma": neighbor_reward_mavg.get_average(),
+                    "eval_reward_obstacle_std": neighbor_reward_mavg.get_std_dev(),
+                    "eval_reward_target_ma": target_reward_mavg.get_average(),
+                    "eval_reward_target_std": target_reward_mavg.get_std_dev()})
         logger.info("\n-------------------------------------------\n")
         logger.info(f"{TRAINING_STR}: Evaluation instance {int(agent.get_current_frame() / rl_cfg['rl']['evaluation_interval'])}")
         logger.info("")
@@ -186,6 +188,7 @@ def evaluate(rl_cfg, agent, env, logger, rewards_collector):
         STD_CUM_REWS.append(std_cum_rew)
         np.save(rl_cfg['rl']['eval_dir']+'/MEAN_CUM_REWS_'+rl_cfg['rl']['scenario_name']+'_'+str(agent.get_current_frame())+'_'+str(rl_cfg["rl"]["init_random_frames"])+'.npy', np.array(MEAN_CUM_REWS))
         np.save(rl_cfg['rl']['eval_dir']+'/STD_CUM_REWS_'+rl_cfg['rl']['scenario_name']+'_'+str(agent.get_current_frame())+'_'+str(rl_cfg["rl"]["init_random_frames"])+'.npy', np.array(STD_CUM_REWS)) 
+        
 
 
 

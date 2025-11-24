@@ -7,9 +7,6 @@ import torch
 import numpy as np
 
 
-import wandb
-
-
 def main(args):
 
     logger = getLogger(args)
@@ -25,11 +22,12 @@ def main(args):
             )
     
     if args.wandb:
-        # import wandb
+        import wandb
         num_envs = rl_cfg['rl']['n_env_eval'] if args.eval else rl_cfg['rl']['n_env']
+        group_str = EVAL_STR if args.eval else TRAINING_STR
         wandb.init(project="DeTOMAR", 
                    name=f"Cloth_transport",
-                   group=EVAL_STR if args.eval else TRAINING_STR,
+                   group=group_str[:-2],
 				   config={"num_envs":num_envs},
 				   dir=env_cfg['sim']['log_dir']
 				   )
