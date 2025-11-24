@@ -57,12 +57,10 @@ class ClothTransportEnv:
         self._add_camera()
         self._add_scene_entities()
 
-
+        self._env_setup()
         if self.eval_mode:
-            self._eval_env()
             self.trajectory_recorder = TrajectoryRecorder(num_envs=self.num_envs,num_rovers=self.tracer_mngr.info["num_tracers"],logger=self.logger,record_dims=2, save_path=self.env_cfg['log_dir'])
-        else:
-            self._training_env()
+
 
         self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)        
         self._add_obstacle_entities()
@@ -118,9 +116,6 @@ class ClothTransportEnv:
             self.trajectory_recorder.set_goal_position(self.commands[..., :2])
             self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
         return self._get_states(), None
-        
-        
-
 
     def _reset_idx(self, envs_idx):
         if len(envs_idx) == 0:
@@ -262,11 +257,12 @@ class ClothTransportEnv:
         return self.env_info
         
 
-    def _eval_env(self):
+    def _env_setup(self):
         MIN_OBSTACLES = 1
-        MAX_OBSTACLES = self.env_cfg['env']['max_num_obstacles_eval']
-        X_BOUNDARY = 1 * self.env_cfg['env']['ratio_eval']
-        Y_BOUNDARY = 1 * self.env_cfg['env']['ratio_eval']
+        MAX_OBSTACLES = self.env_cfg['env']['max_num_obstacles_eval'] if self.eval_mode else self.env_cfg['env']['max_num_obstacles']
+        ratio = self.env_cfg['env']['ratio_eval'] if self.eval_mode else self.env_cfg['env']['ratio']
+        X_BOUNDARY = 1 * ratio 
+        Y_BOUNDARY = 1 * ratio
         OBSTACLES_RADIUS_RANGE = [0.1, 0.5] #from 20 cm to 50 cm      
 
         self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
@@ -282,20 +278,6 @@ class ClothTransportEnv:
         #                         size=self.env_wall_box_size,
         #                         visualization=self.env_cfg["visualize_target"]),
         # )
-
-    def _training_env(self): 
-        MIN_OBSTACLES = 1
-        MAX_OBSTACLES = self.env_cfg['env']['max_num_obstacles']
-        X_BOUNDARY = 1 * self.env_cfg['env']['ratio']
-        Y_BOUNDARY = 1 * self.env_cfg['env']['ratio']
-        OBSTACLES_RADIUS_RANGE = [0.1, 0.5] #from 20 cm to 50 cm 
-        
-        self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
-        self.num_obstacles = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
-        self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
-        self.info['env_bounds'] = self.env_bounds
-        self.info['num_obstacles'] = self.num_obstacles
-        self.info['obstacles_radius_range'] = self.env_obstacle_radius_range
  
     def _resample_obstacles(self, envs_idx, init=False):
 

@@ -11,6 +11,8 @@ def parse_args():
     parser.add_argument("-l", "--log_level",type=str, default=-1) 
     parser.add_argument("-p", "--params",type=str, default="env.yaml")
     parser.add_argument("-rl", "--rl_params",type=str, default="pimarl.yaml")
+    parser.add_argument("-ckpt", "--checkpoint", type=int, default=300) #checkpoint from which to load the weights
+    parser.add_argument("-w", "--wandb", type=bool, default=True) # use wandb to see progress online
     parser.add_argument("-pick", "--pickle_file",type=str, default="none") #input the folder name where the pickle file is located
 
     return parser.parse_args()
@@ -32,6 +34,7 @@ def setup_config(args, logger):
         logger.info(f"{log_mode_str}: Loaded yaml param file \U00002705 - {args.params} ")
 
     env_cfg['sim']['log_dir'] = args.log_dir
+    rl_cfg['rl']['log_dir'] = args.log_dir
     logger.info(f"{log_mode_str} : Env params - {env_cfg}")
     logger.info(f"{log_mode_str} : RL params - {rl_cfg}")
 
@@ -42,6 +45,8 @@ def get_cfgs(args):
     env_cfg = get_env_cfg(args)
     rl_cfg = get_rl_cfg(args)
     rl_cfg["rl"]["seed"] = env_cfg["sim"]["seed"]
+    env_cfg["args"] = args
+    rl_cfg["args"] = args
     return env_cfg, rl_cfg
 
 def get_env_cfg(args):

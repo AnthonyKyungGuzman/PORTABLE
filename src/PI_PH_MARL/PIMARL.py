@@ -3,7 +3,7 @@ import torch
 from torch import nn
 from torch.autograd import Variable
 import numpy as np
-from reinforcement_functions import SquashedNormal
+from PI_PH_MARL.reinforcement_functions import SquashedNormal
 
 
 class MLP(nn.Module):

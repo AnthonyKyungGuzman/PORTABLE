@@ -1,5 +1,4 @@
 rl:
-  scenario_name: "cloth_transport"
   n_actions: 2                           # Number of actions per agent
   n_states: 12                           # Number of states per agent
   n_agents: 4                            # Number of agents per environment
@@ -24,15 +23,18 @@ rl:
       ovstrch: 0.3      # cm allowed to get farther
     zeta:
       obs: 0.5          # decreasing constant
+
+  scenario_name: "cloth_transport"
+  neural_network_name: "pH-MARL"
  
   # Parameters obtained from https://github.com/EduardoSebastianRodriguez/phMARL/tree/main
   #setup actor network
   communication_radius: 0.45      # communication radius of the agents
 
   # Setup collector
-  total_frames: 4000000           # total frames for training    
+  total_frames: 100000           # total frames for training    4000000
   frames_per_batch: 1             # Time-length of a batch
-  init_random_frames: 1000        # number of frames for which the policy is ignored before it is called
+  init_random_frames: 100        # number of frames for which the policy is ignored before it is called 1000
 
   # Setup Loss Module
   gamma: 0.99                     # gamma value for the discounted reward
@@ -45,7 +47,7 @@ rl:
   # Setup optimizer
   lr: 1e-4                        # learning rate for Adam optimizer
   # Setup replay buffer
-  batch_size: 1024                # batch size
+  batch_size: 102                # batch size 1024
   max_size: 2000000               # max size of the replay buffer
 
   # Setup trainer
@@ -53,13 +55,13 @@ rl:
   clip_grad_norm: False           # If True, the gradients will be clipped based on the total norm of the model parameters."
                                   # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).")
   clip_norm: 0.1                  # clips the gradients for a stable learning
-  save_trainer_interval: 10000    # How often the trainer should be saved to disk.
+  save_trainer_interval: 50    # How often the trainer should be saved to disk. 10000
   
   reward_scaling: 1               #
 
   # others
   num_test_episodes: 10           # Number of tests in evaluation
-  evaluation_interval: 10000      # Total number of frames between two testing runs
+  evaluation_interval: 10      # Total number of frames between two testing runs 10000
 
   # Evaluation
   num_agents_eval: 4              # Number of agents for evaluation

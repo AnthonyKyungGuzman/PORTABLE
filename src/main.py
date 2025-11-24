@@ -1,10 +1,13 @@
 from eval import eval
 from train import train
-from utils import getLogger
+from utils import getLogger, TRAINING_STR, EVAL_STR
 from params import parse_args, setup_config
 import genesis as gs
 import torch
 import numpy as np
+
+
+import wandb
 
 
 def main(args):
@@ -21,6 +24,16 @@ def main(args):
             logger_verbose_time = env_cfg['sim']['logger_verbose_time']
             )
     
+    if args.wandb:
+        # import wandb
+        num_envs = rl_cfg['rl']['n_env_eval'] if args.eval else rl_cfg['rl']['n_env']
+        wandb.init(project="DeTOMAR", 
+                   name=f"Cloth_transport",
+                   group=EVAL_STR if args.eval else TRAINING_STR,
+				   config={"num_envs":num_envs},
+				   dir=env_cfg['sim']['log_dir']
+				   )
+
     torch.manual_seed(env_cfg['sim']['seed'])
     torch.cuda.manual_seed(env_cfg['sim']['seed'])
     np.random.seed(env_cfg['sim']['seed'])
@@ -30,8 +43,8 @@ def main(args):
     else:
         train(env_cfg, rl_cfg, logger)
         
-
-    
+    if args.wandb:
+        wandb.finish()
    
     # runner = OnPolicyRunner(env, train_cfg, log_dir, device=gs.device)
 
