@@ -323,9 +323,10 @@ class PIMARL_actor(nn.Module):
         u_log_std = self.std_net(torch.cat((std_input, u_mean.reshape(-1, u_mean.shape[2]).unsqueeze(1).repeat(1, self.na, 1)), dim=2))
         u_log_std = torch.tanh(u_log_std)
         u_log_std = self.log_std_min + 0.5 * (self.log_std_max - self.log_std_min) * (u_log_std + 1)
-        # if torch.isnan(u_mean).any() or torch.isnan(u_log_std).any():
-        #     u_mean = 2.0 * (torch.rand(u_mean.shape, device=self.device) - 0.5)
-        #     u_log_std = 2.0 * (torch.rand(u_log_std.shape, device=self.device) - 0.5)
+        if torch.isnan(u_mean).any() or torch.isnan(u_log_std).any():
+            u_mean = 2.0 * (torch.rand(u_mean.shape, device=self.device) - 0.5)
+            u_log_std = 2.0 * (torch.rand(u_log_std.shape, device=self.device) - 0.5)
+            print("Found nan in u or std ")
         return SquashedNormal(u_mean, u_log_std.exp())
 
 

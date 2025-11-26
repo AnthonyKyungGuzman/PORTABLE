@@ -13,16 +13,16 @@ class SAC():
         self.logger = logger
 
         self.nets_path = rl_cfg['rl']['log_dir']+ "/nets"
-        os.mkdir(self.nets_path)
+        os.makedirs(self.nets_path, exist_ok=True)
 
         self.actor_path = self.nets_path+"/actor_nets"
-        os.mkdir(self.actor_path)
+        os.makedirs(self.actor_path,  exist_ok=True)
 
         self.q_path = self.nets_path+"/q_nets"
-        os.mkdir(self.q_path)
+        os.makedirs(self.q_path,  exist_ok=True)
 
         self.targets_path = self.nets_path+"/q_target_nets"
-        os.mkdir(self.targets_path)
+        os.makedirs(self.targets_path,  exist_ok=True)
 
 
         self.actor_config = {"device": gs.device,
@@ -169,10 +169,9 @@ class SAC():
                                     ) - 0.5
                         ) * 2.0
         else:
-            if action_distribution:
-                actions = self.actor_net(states)
-            else:
-                actions = self.actor_net(states).rsample()
+            actions = self.actor_net(states)
+            if not action_distribution:
+                actions = actions.rsample()
         return actions
 
     def train(self):

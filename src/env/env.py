@@ -12,7 +12,7 @@ from utils import TrajectoryRecorder
 class ClothTransportEnv:
     GOAL_RADIUS=0.1 #in cm
     MIN_HEIGHT_OBSTACLE_INIT = 0.8 #if obstacles not initialized at minimum this height objects bounce and go away
-    COLLISION_THRESHOLD = 0.05
+    COLLISION_THRESHOLD = 0.001
     def __init__(self, env_cfg, rl_cfg, logger, show_viewer=False, eval_mode=False):
         
         env_cfg['sim']["visualize_target"] = show_viewer
@@ -24,19 +24,19 @@ class ClothTransportEnv:
         self.logger = logger
         self.info = {}
 
-
-
         self.eval_mode = eval_mode
                 
         self.num_envs = self.rl_cfg['n_env_eval'] if eval_mode else self.rl_cfg['n_env']
         self.num_states = self.rl_cfg['n_states']
         self.num_actions = self.rl_cfg['n_actions']
+        self.num_agents = self.rl_cfg['num_agents_eval'] if eval_mode else self.rl_cfg['n_agents']
 
         self.device = gs.device
         self.rendered_env_num = min(5, self.num_envs)
 
         self.dt = self.env_cfg['dt']
-        self.max_episode_length = 500 #math.ceil(self.rl_cfg["max_steps_per_episode"] / self.dt) # max lenght in step of the simulation
+        episode_length = self.rl_cfg["max_frames_eval"] if self.eval_mode else  self.rl_cfg["max_steps_per_episode"]
+        self.max_episode_length = math.ceil(episode_length / self.dt) # max lenght in step of the simulation
 
         # create scene
         self.scene = gs.Scene(
@@ -65,13 +65,10 @@ class ClothTransportEnv:
         if self.eval_mode:
             self.trajectory_recorder = TrajectoryRecorder(num_envs=self.num_envs,num_rovers=self.tracer_mngr.info["num_tracers"],logger=self.logger,record_dims=2, save_path=self.env_cfg['log_dir'])
 
-
         self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)        
         self._add_obstacle_entities()
         
         self.scene.build(n_envs=self.num_envs) #env_spacing=(5,5)
-
-        self.scale_action = 5.0  #TODO: Add this to params
 
         self.commands = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float)
         self.GOAL_RADII = torch.full((self.num_envs,1),self.GOAL_RADIUS,device=gs.device,dtype=gs.tc_float)
@@ -88,9 +85,9 @@ class ClothTransportEnv:
         self.episode_return = torch.zeros((self.num_envs,), device=gs.device, dtype=gs.tc_float)
         self.episode_return_per_agent = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
 
-        self.reward_functions, self.episode_sums = dict(), dict()
+        self.reward_functions, self.reward_scales, self.episode_sums = dict(), dict(), dict()
         for name in self.reward_cfg["type"]:
-                    # #     self.reward_scales[name] *= self.dt
+            self.reward_scales[name] = self.dt
             self.reward_functions[name] = getattr(self, "_reward_" + name)
             self.episode_sums[name] = torch.zeros((self.num_envs,self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
         
@@ -120,6 +117,7 @@ class ClothTransportEnv:
             self.trajectory_recorder.clear_data()
             self.trajectory_recorder.set_goal_position(self.commands[..., :2])
             self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
+            self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
         return self._get_states(), None
 
     def _reset_idx(self, envs_idx):
@@ -153,7 +151,7 @@ class ClothTransportEnv:
 
     def step(self, actions):
 
-        actions = self.scale_action * actions
+        actions = self.rl_cfg['action_scaling'] * actions
 
         self.tracer_mngr.update_vel(actions)
         if self.env_cfg["visualize_target"]:
@@ -191,7 +189,7 @@ class ClothTransportEnv:
         if self.eval_mode:
             self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
 
-        return states, rewards.squeeze(-1), dones_envs_idx, self.extras    
+        return states, rewards.squeeze(-1), dones_envs_idx, self.extras      
 
     def start_recording(self):
         if self.entities_cfg['camera']['record']:
@@ -237,7 +235,7 @@ class ClothTransportEnv:
             self.target = None
 
         self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.entities_cfg['cloth']['vizualize'])
-        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.rl_cfg['n_agents'], num_envs=self.num_envs)
+        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.num_agents, num_envs=self.num_envs)
         
     def _add_camera(self):
         if self.env_cfg["visualize_target"]:
@@ -265,12 +263,12 @@ class ClothTransportEnv:
         
 
     def _env_setup(self):
-        MIN_OBSTACLES = 1
+        MIN_OBSTACLES = 3
         MAX_OBSTACLES = self.env_cfg['env']['max_num_obstacles_eval'] if self.eval_mode else self.env_cfg['env']['max_num_obstacles']
         ratio = self.env_cfg['env']['ratio_eval'] if self.eval_mode else self.env_cfg['env']['ratio']
         X_BOUNDARY = 1 * ratio 
         Y_BOUNDARY = 1 * ratio
-        OBSTACLES_RADIUS_RANGE = [0.1, 0.5] #from 20 cm to 50 cm      
+        OBSTACLES_RADIUS_RANGE = [0.1, 0.3] #from 10 cm to 50 cm      
 
         self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
         self.num_obstacles = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
@@ -285,7 +283,7 @@ class ClothTransportEnv:
         #                         size=self.env_wall_box_size,
         #                         visualization=self.env_cfg["visualize_target"]),
         # )
- 
+
     def _resample_obstacles(self, envs_idx, init=False):
 
         if init:
@@ -301,6 +299,11 @@ class ClothTransportEnv:
         
         max_attempts = self.num_obstacles * 100 
         attempt_count = 0
+
+        H_x = self.cloth.info['scaled_dim'][0] / 2
+        H_y = self.cloth.info['scaled_dim'][1] / 2
+        SHIFT_X = H_x + Tracer.radius_target
+        SHIFT_Y = H_y + Tracer.radius_target
         
         while torch.any(needs_placement) and attempt_count < max_attempts:
             attempt_count += 1
@@ -313,8 +316,17 @@ class ClothTransportEnv:
 
             global_indices_to_fill = envs_idx[local_indices_to_fill]
                 
-            rand_x = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x
-            rand_y = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y
+            rand_x = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x 
+            rand_y = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y 
+
+            mask_x_inside = (rand_x >= -H_x) & (rand_x <= H_x)
+            mask_y_inside = (rand_y >= -H_y) & (rand_y <= H_y)
+
+            random_0_or_1 = torch.randint(low=0, high=2, size=(1,)) 
+
+            rand_x[mask_x_inside] = rand_x[mask_x_inside] + SHIFT_X*(2 * random_0_or_1 - 1)
+            rand_y[mask_y_inside] = rand_y[mask_y_inside] + SHIFT_Y*(2 * random_0_or_1 - 1)
+
             candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)*self.MIN_HEIGHT_OBSTACLE_INIT], dim=1).unsqueeze(1) # Shape [num_candidates, 1, 3]
 
             target_obs_idx = placed_count[local_indices_to_fill]
@@ -355,22 +367,27 @@ class ClothTransportEnv:
 
         if torch.any(needs_placement):
             self.logger.warning(f"\U000026A0: Could only place {placed_count.min().item()} out of {self.num_obstacles} obstacles in some environments after {max_attempts} attempts.")
-
+ 
+    
     def _repositon_obstacle_entities(self, envs_idx=None):
         envs_idx = self.num_envs if envs_idx == None else envs_idx
         obstacles_pose = self.obstacle_pos[envs_idx]
         for i in range(self.num_obstacles):
             self.obstacles[i].set_pos(obstacles_pose[:,i,:], envs_idx=envs_idx, zero_velocity=True)
         
-
     def _resample_target(self, envs_idx):
         min_x, max_x, min_y, max_y = self.env_bounds
-        min_dist_sq_robot = (Tracer.radius + self.GOAL_RADIUS)**2
+        min_dist_sq_robot = (Tracer.radius_target + self.GOAL_RADIUS)**2
         
         needs_goal = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
 
         max_attempts = 1000 
         attempt_count = 0
+
+        H_x = self.cloth.info['scaled_dim'][0] / 2
+        H_y = self.cloth.info['scaled_dim'][1] / 2
+        SHIFT_X = H_x + Tracer.radius_target
+        SHIFT_Y = H_y + Tracer.radius_target
         
         while torch.any(needs_goal) and attempt_count < max_attempts:
             attempt_count += 1
@@ -386,6 +403,15 @@ class ClothTransportEnv:
             # A. Generate candidates (random X and Y)
             rand_x = torch.rand(num_candidates,1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x
             rand_y = torch.rand(num_candidates,1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y
+
+            mask_x_inside = (rand_x >= -H_x) & (rand_x <= H_x)
+            mask_y_inside = (rand_y >= -H_y) & (rand_y <= H_y)
+
+            random_0_or_1 = torch.randint(low=0, high=2, size=(1,)) 
+
+            rand_x[mask_x_inside] = rand_x[mask_x_inside] + SHIFT_X*(2 * random_0_or_1 - 1)
+            rand_y[mask_y_inside] = rand_y[mask_y_inside] + SHIFT_Y*(2 * random_0_or_1 - 1)
+
             candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)], dim=1).unsqueeze(1) # [num_candidates, 3]
             
             # B. Check Collisions (Robots and Obstacles)
@@ -427,7 +453,6 @@ class ClothTransportEnv:
             failed_local_indices = needs_goal.nonzero(as_tuple=True)[0]
             failed_global_indices = envs_idx[failed_local_indices].tolist()
             self.logger.warning(f"\U000026A0: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
-
 
     def _add_obstacle_entities(self):
         self.obstacles = []
@@ -486,12 +511,17 @@ class ClothTransportEnv:
         return torch.atan2(delta_y, delta_x)
 
     def _check_collisions(self):
-        distances = self._get_tracer_2_feature_distance(self.obstacle_pos, radii=self.obstacle_radii, use_radii=True, mode='2d')
-        collision_mask = distances <= self.COLLISION_THRESHOLD 
-        if torch.any(collision_mask):
-            collision_indices = collision_mask.nonzero(as_tuple=False)
-            self.logger.warning(f"\U000026A0: Collision detected in at least one environment! in {collision_indices}")        
-        return distances, torch.any(torch.any(collision_mask,dim=-1),dim=-1)
+        distances_obstacles = self._get_tracer_2_feature_distance(self.obstacle_pos, radii=self.obstacle_radii, use_radii=True, mode='2d')
+        distances_tracers = self.tracer_mngr.get_tracer_2_tracer_distance(use_radii=True, mode='2d')
+        collision_mask_obstacles = distances_obstacles <= self.COLLISION_THRESHOLD 
+        collision_mask_tracers = distances_tracers <= self.COLLISION_THRESHOLD
+        collision_mask_obstacles = torch.any(collision_mask_obstacles, dim=-1)
+        collision_mask_tracers = torch.any(collision_mask_tracers, dim=-1)
+        collision_mask = collision_mask_obstacles | collision_mask_tracers
+        # if torch.any(collision_mask): #TODO: return this
+        #     collision_indices = collision_mask.nonzero(as_tuple=False)
+        #     self.logger.warning(f"\U000026A0: Collision detected in at least one environment! in {collision_indices}")        
+        return distances_obstacles, torch.any(collision_mask,dim=-1)
     
 
     def _get_states(self):
@@ -559,7 +589,7 @@ class ClothTransportEnv:
     def _rewards(self):
         reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1),device=gs.device, dtype=gs.tc_float)
         for name, reward_func in self.reward_functions.items():
-            rew = reward_func()
+            rew = reward_func() * self.reward_scales[name]
             reward += -rew
             self.episode_sums[name] += -rew
 

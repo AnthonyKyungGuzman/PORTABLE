@@ -96,7 +96,7 @@ class TrajectoryRecorder:
         self.logger = logger
         self.save_path = save_path+"/recorder_data"
 
-        os.mkdir(self.save_path)
+        os.makedirs(self.save_path, exist_ok=True)
         
         # Trajectory storage
         self._all_rover_positions_history: List[torch.Tensor] = []

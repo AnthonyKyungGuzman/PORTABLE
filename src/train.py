@@ -32,7 +32,7 @@ def train(env_cfg, rl_cfg, logger):
     eval_env = ClothTransportEnv(env_cfg=env_cfg.copy(),
                                 rl_cfg=rl_cfg,
                                 logger=logger,
-                                show_viewer=False,#env_cfg['sim']['show_viewer'],
+                                show_viewer=False,
                                 eval_mode=True)
     logger.info(f"{TRAINING_STR} : Eval env created \U00002705 ")
     logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
@@ -43,9 +43,6 @@ def train(env_cfg, rl_cfg, logger):
     train_env.start_recording()
     logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
 
-    # action = torch.zeros((rl_cfg['rl']['n_env'], train_env.tracer_mngr.info["num_tracers"], 2 ),device=gs.device, dtype=gs.tc_float)
-    # action[:,:,0] = -50
-    # action[:,:,1] = 50
     for i in tqdm(range(rl_cfg['rl']['total_frames'])):
         agent.tick()
         with torch.no_grad():
@@ -63,17 +60,32 @@ def train(env_cfg, rl_cfg, logger):
         target_reward_mavg.add_reward(torch.sum(reward_target,dim=-1))
         obstacle_reward_mavg.add_reward(torch.sum(reward_obstacles,dim=-1))
 
-        if agent.get_current_frame() % rl_cfg["rl"]["save_trainer_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
-            agent.save()
+        if agent.get_current_frame() % rl_cfg["rl"]["log_frames"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
             logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards: {torch.sum(torch.sum(rewards,dim=-1),dim=-1)}" )
             logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards envs avg: {torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env']}" )
             if env_cfg["args"].wandb:
                 import wandb
-                reward_envs = torch.sum(rewards,dim=-1)
-                reward_envs_neighbor = torch.sum(reward_neighbor,dim=-1)
-                reward_envs_target = torch.sum(reward_target,dim=-1)
-                reward_envs_obstacles = torch.sum(reward_obstacles,dim=-1)
-                # for env_idx in range(rl_cfg['rl']['n_env']):
+                wandb.log({"reward_all_envs_ma": rewards_train_mavg.get_global_average(), 
+                           "reward_all_envs_std":  rewards_train_mavg.get_global_std_dev(),
+                           "reward_neighbor_all_envs_ma": neighbor_reward_mavg.get_global_average(),
+                           "reward_neighbor_all_envs_std": neighbor_reward_mavg.get_global_std_dev(),
+                           "reward_obstacle_all_envs_ma": obstacle_reward_mavg.get_global_average(),
+                           "reward_obstacle_all_envs_std": obstacle_reward_mavg.get_global_std_dev(),
+                           "reward_target_all_envs_ma": target_reward_mavg.get_global_average(),
+                           "reward_target_all_envs_std": target_reward_mavg.get_global_std_dev(),
+                           "reward_all_envs_avg": torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env'],
+                           "reward_all_envs_sum": torch.sum(torch.sum(rewards,dim=-1),dim=-1),
+                           "frame": agent.get_current_frame()})
+
+        if agent.get_current_frame() % rl_cfg["rl"]["save_trainer_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
+            agent.save()
+            
+           
+                # reward_envs = torch.sum(rewards,dim=-1)
+                # reward_envs_neighbor = torch.sum(reward_neighbor,dim=-1)
+                # reward_envs_target = torch.sum(reward_target,dim=-1)
+                # reward_envs_obstacles = torch.sum(reward_obstacles,dim=-1)
+                # # for env_idx in range(rl_cfg['rl']['n_env']):
                 #     reward_str = "reward_"+str(env_idx)
                 #     reward_ma_str = "reward_ma_"+str(env_idx)
                 #     reward_std_str = "reward_std_"+str(env_idx)
@@ -98,25 +110,8 @@ def train(env_cfg, rl_cfg, logger):
                 #                neighbor_reward_std_str: neighbor_reward_mavg.get_std_dev()[env_idx],
                 #                obstacle_reward_std_str: obstacle_reward_mavg.get_std_dev()[env_idx],
                 #                target_reward_std_str: target_reward_mavg.get_std_dev()[env_idx]})
-                wandb.log({"reward_all_envs_ma": rewards_train_mavg.get_global_average(), 
-                           "reward_all_envs_std":  rewards_train_mavg.get_global_std_dev(),
-                           "reward_neighbor_all_envs_ma": neighbor_reward_mavg.get_global_average(),
-                           "reward_neighbor_all_envs_std": neighbor_reward_mavg.get_global_std_dev(),
-                           "reward_obstacle_all_envs_ma": obstacle_reward_mavg.get_global_average(),
-                           "reward_obstacle_all_envs_std": obstacle_reward_mavg.get_global_std_dev(),
-                           "reward_target_all_envs_ma": target_reward_mavg.get_global_average(),
-                           "reward_target_all_envs_std": target_reward_mavg.get_global_std_dev(),
-                           "reward_all_envs_avg": torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env'],
-                           "reward_all_envs_sum": torch.sum(torch.sum(rewards,dim=-1),dim=-1),
-                           "frame": agent.get_current_frame()})
                 
-    #     agent_queue.put(agent)
-
-    #     continue_queue.get()   
-    #     continue_queue.task_done()
-    
-    # agent_queue.put(STOP_SIGNAL)
-    # eval_thread.join()
+                
         evaluate(rl_cfg, logger, agent, eval_env)
     
    
@@ -160,9 +155,9 @@ def evaluate(rl_cfg, logger, agent, env):#(rl_cfg, agent, env, logger):
                 env.trajectory_recorder.plot_trajectories(env_idx=0,
                                                 figure_title=f"Tracer Trajectory Eval: {int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])} EP: {episode}",
                                                 show_plot=False,
-                                                file_name=f"ckpt_{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}_ep_{episode}")
+                                                file_name=f"ep_{episode}_ckpt_{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}")
     
-                env.trajectory_recorder.save_data(filename=f"ckpt_{int(agent.get_current_frame() / rl_cfg['rl']['evaluation_interval'])}_ep_{episode}")
+                env.trajectory_recorder.save_data(filename=f"ep_{episode}_ckpt_{int(agent.get_current_frame() / rl_cfg['rl']['evaluation_interval'])}")
         
         mean_cum_rew = np.mean(cum_rew)
         std_cum_rew = np.std(cum_rew)
