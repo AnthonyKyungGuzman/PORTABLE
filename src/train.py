@@ -155,9 +155,9 @@ def evaluate(rl_cfg, logger, agent, env):#(rl_cfg, agent, env, logger):
                 env.trajectory_recorder.plot_trajectories(env_idx=0,
                                                 figure_title=f"Tracer Trajectory Eval: {int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])} EP: {episode}",
                                                 show_plot=False,
-                                                file_name=f"ep_{episode}_ckpt_{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}")
+                                                file_name=f"{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}_ckpt_{episode}_ep")
     
-                env.trajectory_recorder.save_data(filename=f"ep_{episode}_ckpt_{int(agent.get_current_frame() / rl_cfg['rl']['evaluation_interval'])}")
+                env.trajectory_recorder.save_data(filename=f"{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}_ckpt_{episode}_ep")
         
         mean_cum_rew = np.mean(cum_rew)
         std_cum_rew = np.std(cum_rew)
