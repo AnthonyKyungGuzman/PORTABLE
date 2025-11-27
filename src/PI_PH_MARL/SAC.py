@@ -8,7 +8,7 @@ from PI_PH_MARL.reinforcement_functions import ReplayBuffer
 
 
 class SAC():
-    def __init__(self, rl_cfg, logger, preprocessor=True):
+    def __init__(self, rl_cfg, logger, preprocessor=True, only_actor=False):
         self.rl_cfg = rl_cfg['rl']
         self.logger = logger
 
@@ -23,6 +23,9 @@ class SAC():
 
         self.targets_path = self.nets_path+"/q_target_nets"
         os.makedirs(self.targets_path,  exist_ok=True)
+
+        # Use only the actor for evaluation
+        self.only_use_actor = only_actor
 
 
         self.actor_config = {"device": gs.device,
@@ -79,6 +82,11 @@ class SAC():
             # Seed to be used for torch and numpy.
             "seed": self.rl_cfg["seed"],
         }
+
+        self.current_frame = 0 
+        self._eval_mode()
+        if self.only_use_actor:
+            return
 
         """ Setup Loss Module """
         self.sac_config = {  # Discount for return computation Default is 0.99
@@ -139,8 +147,7 @@ class SAC():
                                 "save_trainer_interval": self.rl_cfg["save_trainer_interval"]
                             }
         
-        self.current_frame = 0 
-        self._eval_mode()
+        
 
 
     def _eval_mode(self):
@@ -161,7 +168,7 @@ class SAC():
 
     def act(self,states,action_distribution=False):
         # If not enough data in the replay buffer
-        if self.current_frame < self.collector_config["init_random_frames"]:
+        if self.current_frame < self.collector_config["init_random_frames"] and not self.only_use_actor:
 
             actions = (torch.rand(self.exploration_process_noise_config["num_envs"],
                                     self.exploration_process_noise_config["num_agents"],
@@ -329,14 +336,23 @@ class SAC():
         q_2_file = self.q_path+'/q_value_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(ckpt)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth'
         actor_file = self.actor_path+'/actor_net_'+self.rl_cfg["scenario_name"]+'_'+str(ckpt)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth'
 
-        self.q_value_net_1.load_state_dict(torch.load(q_1_file, map_location=gs.device))
-        self.q_value_net_2.load_state_dict(torch.load(q_2_file, map_location=gs.device))
+        # self.q_value_net_1.load_state_dict(torch.load(q_1_file, map_location=gs.device))
+        # self.q_value_net_2.load_state_dict(torch.load(q_2_file, map_location=gs.device))
 
-        self.q_value_target_net_1.load_state_dict(torch.load(targets_1_file, map_location=gs.device))
-        self.q_value_target_net_2.load_state_dict(torch.load(targets_2_file, map_location=gs.device))
+        # self.q_value_target_net_1.load_state_dict(torch.load(targets_1_file, map_location=gs.device))
+        # self.q_value_target_net_2.load_state_dict(torch.load(targets_2_file, map_location=gs.device))
 
-        self.actor_net.load_state_dict(torch.load(actor_file, map_location=gs.device))
+        # self.actor_net.load_state_dict(torch.load(actor_file, map_location=gs.device))
 
+        loaded_q_value_net_1 = torch.load(q_1_file, map_location=gs.device, weights_only=False)
+        loaded_q_value_net_2 = torch.load(q_2_file, map_location=gs.device, weights_only=False)
 
+        loaded_q_value_target_net_1 = torch.load(targets_1_file, map_location=gs.device, weights_only=False)
+        loaded_q_value_target_net_2 = torch.load(targets_2_file, map_location=gs.device, weights_only=False)
+        loaded_actor_net = torch.load(actor_file, map_location=gs.device, weights_only=False)
 
-
+        self.actor_net.load_state_dict(loaded_actor_net.state_dict())
+        self.q_value_net_1.load_state_dict(loaded_q_value_net_1.state_dict())
+        self.q_value_net_2.load_state_dict(loaded_q_value_net_2.state_dict())
+        self.q_value_target_net_1.load_state_dict(loaded_q_value_target_net_1.state_dict())
+        self.q_value_target_net_2.load_state_dict(loaded_q_value_target_net_2.state_dict())

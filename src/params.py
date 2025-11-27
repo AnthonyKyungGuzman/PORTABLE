@@ -13,7 +13,7 @@ def parse_args():
     parser.add_argument("-p", "--params",type=str, default="env.yaml")
     parser.add_argument("-rl", "--rl_params",type=str, default="pimarl.yaml")
     parser.add_argument("-ckpt", "--checkpoint", type=int, default=300) #checkpoint from which to load the weights
-    parser.add_argument("-w", "--wandb", type=bool, default=True) # use wandb to see progress online
+    parser.add_argument("-w", "--wandb", type=parse_bool, default='true') # use wandb to see progress online
     parser.add_argument("-pick", "--pickle_file",type=str, default="none") #input the folder name where the pickle file is located
 
     return parser.parse_args()
