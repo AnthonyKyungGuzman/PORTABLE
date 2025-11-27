@@ -16,6 +16,7 @@ def parse_args():
     parser.add_argument("--continue_training", action="store_true", default=False) #continue training from a specific checkpoint
     parser.add_argument("-w", "--wandb", type=parse_bool, default='true') # use wandb to see progress online
     parser.add_argument("-pick", "--pickle_file",type=str, default="none") #input the folder name where the pickle file is located
+    parser.add_argument("--weights_dir", type=str, default="none") #directory to load weights from
 
     return parser.parse_args()
 

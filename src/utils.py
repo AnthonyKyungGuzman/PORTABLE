@@ -65,6 +65,9 @@ def getLogger(args):
 
 def getFileName(args):
     log_dir = ""
+    if args.weights_dir != "none":
+        log_dir = "logs/" + args.weights_dir
+
     if args.pickle_file != "none":
         log_dir = "logs/" + args.pickle_file
     else:
