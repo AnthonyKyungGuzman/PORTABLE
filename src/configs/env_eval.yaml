@@ -37,6 +37,6 @@ sim:
     ratio: 2 # length of the size of the squared arena
     ratio_eval: 4 # length of the size of the squared arena during evaluation
     max_num_obstacles: 5 # maximum number of obstacles
-    max_num_obstacles_eval: 8 # maximum number of obstacles during evaluation
+    max_num_obstacles_eval: 5 # maximum number of obstacles during evaluation
 
 

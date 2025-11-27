@@ -8,8 +8,8 @@ rl:
   reward:
     type: ["target"] #["neighbor","obstacles","target"]
     distances:          #rho parameters from paper
-      safe: 1           # m of radius
-      obs: 3            # m of allowed distance to get near the obstacle
+      safe: 0.6           # m of radius
+      obs: 1.5            # m of allowed distance to get near the obstacle
       goal: 0.1         # cm to state that the goal is achieved 
     weights:
       obs: 25
@@ -32,7 +32,7 @@ rl:
  
   # Parameters obtained from https://github.com/EduardoSebastianRodriguez/phMARL/tree/main
   #setup actor network
-  communication_radius: 0.70      # communication radius of the agents
+  communication_radius: 1.0      # communication radius of the agents
 
   # Setup collector
   total_frames: 10000           # total frames for training    4000000
@@ -44,17 +44,17 @@ rl:
   alpha_init: 5.0                 # initial alpha, weights the entropy regularization
   min_alpha: 0.1                  # min alpha, weights the entropy regularization
   max_alpha: 10.0                 # max alpha, weights the entropy regularization
-  lr_alpha: 1e-5                  # step size alpha adjustment
+  lr_alpha: 9.7e-5                  # step size alpha adjustment
   tau: 0.005
 
   # Setup optimizer
-  lr: 9e-4                        # learning rate for Adam optimizer 1e-4  
+  lr: 9.7e-4                        # learning rate for Adam optimizer 1e-4  
   # Setup replay buffer
   batch_size: 10000                # batch size 1024
   max_size: 2500000               # max size of the replay buffer
 
   # Setup trainer
-  optim_steps_per_batch: 10        # Number of optimization steps per collection of data. 1
+  optim_steps_per_batch: 12        # Number of optimization steps per collection of data. 1
   clip_grad_norm: False           # If True, the gradients will be clipped based on the total norm of the model parameters."
                                   # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).")
   clip_norm: 0.1                  # clips the gradients for a stable learning

@@ -7,8 +7,9 @@ import numpy as np
 class TracerManager():
     min_separation = 0.2 #minimum space between tracers
     COMM_PROBABILITY = 0.5
+    COMM_RADIUS = 1.0 # Communication radius
 
-    def __init__(self,scene, cloth_info, logger, num_tracers, num_envs):
+    def __init__(self,scene, cloth_info, logger, num_tracers, num_envs, comm_radius=COMM_RADIUS):
         self.tracers = []
         self.info = {}
         self.info["num_tracers"] = num_tracers
@@ -16,6 +17,7 @@ class TracerManager():
         self.info["num_envs"] = num_envs
         self.info["envs_idx"] = torch.arange(self.info["num_envs"],device=gs.device, dtype=gs.tc_float)
         self._generate_tracers(scene, logger)
+        self.COMM_RADIUS = comm_radius
         self.TRACERS_RADII = torch.full((self.info["num_envs"],self.info["num_tracers"],1),Tracer.radius,device=gs.device,dtype=gs.tc_float)
     
     def _generate_tracers(self, scene, logger):
@@ -224,22 +226,34 @@ class TracerManager():
                     envs_idx=env_idx
             )
 
-    def get_communication_graph(self, comm_probability=COMM_PROBABILITY,  env_idx=None):
-        probability_tensor = torch.full((self.info["num_envs"],self.info["num_tracers"],self.info["num_tracers"]), comm_probability,device=gs.device, dtype=gs.tc_float)
-        communication_state = torch.bernoulli(probability_tensor)
+    def get_communication_graph(self, comm_probability=COMM_PROBABILITY,  env_idx=None, probabilistic_mode=False):
+        distances = self.get_tracer_2_tracer_distance(env_idx=env_idx, use_radii=False, mode='2d')
 
+        # First filter by communication radius
+        in_comm_radius_mask = distances <= self.COMM_RADIUS
+
+        communication_state = in_comm_radius_mask
+
+        if probabilistic_mode:
+            # Then apply probabilistic selection
+            probability_tensor = torch.full_like(distances, comm_probability, device=gs.device, dtype=gs.tc_float)
+            probabilistic_mask = torch.bernoulli(probability_tensor).bool()
+
+            # Combine masks: within radius AND probabilistic selection
+            communication_state = in_comm_radius_mask & probabilistic_mask
+        
         identity_mask = torch.eye(self.info["num_tracers"], dtype=torch.bool, device=gs.device)
   
         communication_state = torch.where(
             identity_mask,
-            torch.tensor(bool(0), dtype=gs.tc_float, device=gs.device),
+            torch.tensor(False, dtype=torch.bool, device=gs.device),
             communication_state
         )
         
         if env_idx != None:
             communication_state = communication_state[env_idx]
        
-        return communication_state.bool()
+        return communication_state
 
     def get_tracer_2_tracer_distance(self,use_radii=False, env_idx=None, mode='3d'):
         tracer_positions=self.get_tracers_pos(to_tensor=True, mode=mode)
@@ -248,11 +262,6 @@ class TracerManager():
         difference = rovers_1_expanded - rovers_2_expanded
         distance = torch.linalg.norm(difference, dim=-1)
 
-        if use_radii:
-            radii_transposed = self.TRACERS_RADII.transpose(1,2)
-            min_separation_required = self.TRACERS_RADII + radii_transposed
-            distance = distance - min_separation_required
-
         identity_mask = torch.eye(self.info["num_tracers"], dtype=torch.bool, device=gs.device)
   
         distance = torch.where(
@@ -260,6 +269,12 @@ class TracerManager():
             torch.tensor(float('inf'), dtype=gs.tc_float, device=gs.device),
             distance
         )
+
+        if use_radii:
+            radii_transposed = self.TRACERS_RADII.transpose(1,2)
+            min_separation_required = self.TRACERS_RADII + radii_transposed
+            distance = distance - min_separation_required
+
 
         if env_idx != None:
             distance = distance[env_idx]

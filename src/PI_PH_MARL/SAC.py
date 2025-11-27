@@ -10,6 +10,7 @@ from PI_PH_MARL.reinforcement_functions import ReplayBuffer
 class SAC():
     def __init__(self, rl_cfg, logger, preprocessor=True, only_actor=False):
         self.rl_cfg = rl_cfg['rl']
+        self.rl_cfg['args'] = rl_cfg['args']
         self.logger = logger
 
         self.nets_path = rl_cfg['rl']['log_dir']+ "/nets"
@@ -59,6 +60,8 @@ class SAC():
         self.q_value_target_net_1.load_state_dict(q_value_net_1_weights)
         self.q_value_target_net_2.load_state_dict(q_value_net_2_weights)
 
+        self._continue_trainig()
+
         """ Setup Collector """
         self.collector_config = {
             # Lower bound of the total number of frames returned by the collector.
@@ -84,6 +87,8 @@ class SAC():
         }
 
         self.current_frame = 0 
+        # Define losses for logging purposes
+        self.loss_policy, self.loss_q_value_1, self.loss_q_value_2, self.alpha = None, None, None, None
         self._eval_mode()
         if self.only_use_actor:
             return
@@ -147,8 +152,11 @@ class SAC():
                                 "save_trainer_interval": self.rl_cfg["save_trainer_interval"]
                             }
         
-        
-
+    def _continue_trainig(self):
+        if self.rl_cfg['args'].continue_training:
+            self.load(self.rl_cfg['args'].checkpoint)
+            self.collector_config["init_random_frames"] += self.rl_cfg['args'].checkpoint
+            self.current_frame = self.rl_cfg['args'].checkpoint
 
     def _eval_mode(self):
         self.actor_net.eval()
@@ -317,6 +325,7 @@ class SAC():
             self.logger.info(f"Alpha: {self.sac_config['alpha'].item()}")
             self.logger.info("\n-------------------------------------------\n")
 
+
     def update(self, states, actions, next_states, rews, dones, info ):
         # Update replay buffer with the new experiences
         self.replay_buffer.add(states.detach().cpu().numpy(),
@@ -327,6 +336,13 @@ class SAC():
 
         rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2  = self.train()
         self._display_metrics(rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2)
+        self.loss_policy = loss_policy
+        self.loss_q_value_1 = loss_q_value_1
+        self.loss_q_value_2 = loss_q_value_2
+        self.alpha = self.sac_config['alpha']
+
+    def get_losses(self):
+        return self.loss_policy, self.loss_q_value_1, self.loss_q_value_2, self.alpha
         
     def load(self,ckpt):
 

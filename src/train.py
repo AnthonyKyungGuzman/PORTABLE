@@ -38,7 +38,7 @@ def train(env_cfg, rl_cfg, logger):
     logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
 
     agent = SAC(rl_cfg=rl_cfg, logger=logger)
-  
+      
     states , _= train_env.reset()
     train_env.start_recording()
     logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
@@ -61,8 +61,13 @@ def train(env_cfg, rl_cfg, logger):
         obstacle_reward_mavg.add_reward(torch.sum(reward_obstacles,dim=-1))
 
         if agent.get_current_frame() % rl_cfg["rl"]["log_frames"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
+            loss_policy, loss_q_value_1, loss_q_value_2, alpha = agent.get_losses()
             logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards: {torch.sum(torch.sum(rewards,dim=-1),dim=-1)}" )
             logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards envs avg: {torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env']}" )
+            logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - Policy loss: {loss_policy.item()}" )
+            logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - Q1 loss: {loss_q_value_1.item()}" )
+            logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - Q2 loss: {loss_q_value_2.item()}" )
+            logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - Alpha: {alpha}" )
             if env_cfg["args"].wandb:
                 import wandb
                 wandb.log({"reward_all_envs_ma": rewards_train_mavg.get_global_average(), 
@@ -75,7 +80,11 @@ def train(env_cfg, rl_cfg, logger):
                            "reward_target_all_envs_std": target_reward_mavg.get_global_std_dev(),
                            "reward_all_envs_avg": torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env'],
                            "reward_all_envs_sum": torch.sum(torch.sum(rewards,dim=-1),dim=-1),
-                           "frame": agent.get_current_frame()})
+                           "frame": agent.get_current_frame(),
+                           "policy_loss": loss_policy.item(),
+                           "q1_loss": loss_q_value_1.item(),
+                           "q2_loss": loss_q_value_2.item(),
+                           "alpha": alpha.item()})
 
         if agent.get_current_frame() % rl_cfg["rl"]["save_trainer_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
             agent.save()
@@ -157,7 +166,7 @@ def evaluate(rl_cfg, logger, agent, env):#(rl_cfg, agent, env, logger):
                                                 show_plot=False,
                                                 file_name=f"{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}_ckpt_{episode}_ep")
     
-                env.trajectory_recorder.save_data(filename=f"{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}_ckpt_{episode}_ep")
+                env.trajectory_recorder.save_environment_data(env_idx=0, filename=f"{int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])}_ckpt_{episode}_ep")
         
         mean_cum_rew = np.mean(cum_rew)
         std_cum_rew = np.std(cum_rew)

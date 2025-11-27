@@ -35,18 +35,22 @@ def eval(env_cfg, rl_cfg, logger):
             while not any(eval_dones) and time_step < rl_cfg["rl"]["max_frames_eval"]:
                 eval_action_distribution = agent.act(eval_obs, action_distribution=True)
                 eval_actions = eval_action_distribution.mean
+                # eval_actions = torch.zeros_like(eval_actions)
+                # eval_actions[0,0,0] = 0.3
                 eval_obs, eval_rews, eval_dones, eval_info = env.step(eval_actions)
                 time_step += 1
                 eval_cum_rew += (rl_cfg["rl"]["reward_scaling"] * torch.sum(eval_rews,dim=-1)).item()
                 cum_rew[episode] = eval_cum_rew
                 rewards_eval_mavg.add_reward(torch.tensor((eval_cum_rew,),device=gs.device,dtype=gs.tc_float))
 
+            print(f"Time steps in episode {episode} : {time_step}")
+
             env.trajectory_recorder.plot_trajectories(env_idx=0,
                                             figure_title=f"Tracer Trajectory Eval: EP: {episode}",
                                             show_plot=False,
                                             file_name=f"ep_{episode}")
 
-            env.trajectory_recorder.save_data(filename=f"ep_{episode}")
+            env.trajectory_recorder.save_environment_data(env_idx=0, filename=f"ep_{episode}")
 
     mean_cum_rew = np.mean(cum_rew)
     std_cum_rew = np.std(cum_rew)

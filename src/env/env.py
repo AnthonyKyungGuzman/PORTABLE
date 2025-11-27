@@ -11,6 +11,8 @@ from utils import TrajectoryRecorder
 
 class ClothTransportEnv:
     GOAL_RADIUS=0.1 #in cm
+    GOAL_RADIUS_TRACER = GOAL_RADIUS
+    GOAL_RADIUS_OBSTACLE = 1.0
     MIN_HEIGHT_OBSTACLE_INIT = 0.8 #if obstacles not initialized at minimum this height objects bounce and go away
     COLLISION_THRESHOLD = 0.001
     def __init__(self, env_cfg, rl_cfg, logger, show_viewer=False, eval_mode=False):
@@ -183,8 +185,9 @@ class ClothTransportEnv:
         self.extras["states"] = states
         self.extras["actions"] = actions
 
-        reset_envs_idx = collision_envs_idx | dones_envs_idx | timeout_envs_idx
-        self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
+        if not self.eval_mode:
+            reset_envs_idx = collision_envs_idx | dones_envs_idx | timeout_envs_idx
+            self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
         if self.eval_mode:
             self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
@@ -235,7 +238,7 @@ class ClothTransportEnv:
             self.target = None
 
         self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.entities_cfg['cloth']['vizualize'])
-        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.num_agents, num_envs=self.num_envs)
+        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.num_agents, num_envs=self.num_envs, comm_radius=self.rl_cfg['communication_radius'])
         
     def _add_camera(self):
         if self.env_cfg["visualize_target"]:
@@ -302,8 +305,8 @@ class ClothTransportEnv:
 
         H_x = self.cloth.info['scaled_dim'][0] / 2
         H_y = self.cloth.info['scaled_dim'][1] / 2
-        SHIFT_X = H_x + Tracer.radius_target
-        SHIFT_Y = H_y + Tracer.radius_target
+        MIN_CLEARANCE_X = H_x + Tracer.radius_obstacle
+        MIN_CLEARANCE_Y = H_y + Tracer.radius_obstacle
         
         while torch.any(needs_placement) and attempt_count < max_attempts:
             attempt_count += 1
@@ -322,10 +325,14 @@ class ClothTransportEnv:
             mask_x_inside = (rand_x >= -H_x) & (rand_x <= H_x)
             mask_y_inside = (rand_y >= -H_y) & (rand_y <= H_y)
 
-            random_0_or_1 = torch.randint(low=0, high=2, size=(1,)) 
+            random_signs_x = (2 * torch.randint(low=0, high=2, size=(num_candidates, 1), device=gs.device) - 1).to(gs.tc_float)
+            random_signs_y = (2 * torch.randint(low=0, high=2, size=(num_candidates, 1), device=gs.device) - 1).to(gs.tc_float)
 
-            rand_x[mask_x_inside] = rand_x[mask_x_inside] + SHIFT_X*(2 * random_0_or_1 - 1)
-            rand_y[mask_y_inside] = rand_y[mask_y_inside] + SHIFT_Y*(2 * random_0_or_1 - 1)
+            rand_x[mask_x_inside] = MIN_CLEARANCE_X * random_signs_x[mask_x_inside]
+            rand_y[mask_y_inside] = MIN_CLEARANCE_Y * random_signs_y[mask_y_inside]
+
+            rand_x = torch.clamp(rand_x, min=min_x, max=max_x)
+            rand_y = torch.clamp(rand_y, min=min_y, max=max_y)
 
             candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)*self.MIN_HEIGHT_OBSTACLE_INIT], dim=1).unsqueeze(1) # Shape [num_candidates, 1, 3]
 
@@ -334,7 +341,7 @@ class ClothTransportEnv:
             
             current_robot_pos = self.tracer_mngr.positions[global_indices_to_fill]
 
-            min_dist_sq_robot = (Tracer.radius + candidate_radii.unsqueeze(1))**2 
+            min_dist_sq_robot = (Tracer.radius_obstacle + candidate_radii.unsqueeze(1))**2 
             distance_sq_robot = torch.sum((current_robot_pos - candidate_pos)**2, dim=-1) 
             collides_robot = torch.any(distance_sq_robot < min_dist_sq_robot, dim=1)          
             
@@ -377,7 +384,7 @@ class ClothTransportEnv:
         
     def _resample_target(self, envs_idx):
         min_x, max_x, min_y, max_y = self.env_bounds
-        min_dist_sq_robot = (Tracer.radius_target + self.GOAL_RADIUS)**2
+        min_dist_sq_robot = (Tracer.radius_target + self.GOAL_RADIUS_OBSTACLE)**2
         
         needs_goal = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
 
@@ -426,7 +433,7 @@ class ClothTransportEnv:
             collides_robot = torch.any(distance_sq_robot < min_dist_sq_robot, dim=1)
 
             # --- Check Obstacles ---
-            min_dist_sq_obs = (current_obs_radii + self.GOAL_RADIUS)**2
+            min_dist_sq_obs = (current_obs_radii + self.GOAL_RADIUS_OBSTACLE)**2
             distance_sq_obs = torch.sum((current_obs_pos - candidate_pos)**2, dim=-1)
             collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
             
@@ -546,7 +553,7 @@ class ClothTransportEnv:
         obstacle_distance[~obstacles_idx] = -1 #-torch.inf
         obstacle_angle[~obstacles_idx] = -10 #-torch.inf
 
-        comm_graph = self.tracer_mngr.get_communication_graph(self.tracer_mngr.COMM_PROBABILITY)
+        comm_graph = self.tracer_mngr.get_communication_graph()
         tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
         tracers_distances[~comm_graph] = torch.inf
 

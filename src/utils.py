@@ -118,6 +118,29 @@ class TrajectoryRecorder:
         
         # Return the full path to the file inside the environment folder
         return os.path.join(env_folder, filename)
+    
+    def _get_plots_output_path(self, env_idx: int, filename: str) -> str:
+        """
+        Creates the environment-specific directory and returns the full path for the file.
+        """
+        # Create the environment folder path (e.g., simulation_results/env_0/)
+        plots_folder = os.path.join(self.save_path, f"env_{env_idx}/plots")
+        os.makedirs(plots_folder, exist_ok=True)
+        
+        # Return the full path to the file inside the environment folder
+        return os.path.join(plots_folder, filename)
+    
+    def _get_data_output_path(self, env_idx: int, filename: str) -> str:
+        """
+        Creates the environment-specific directory and returns the full path for the file.
+        """
+        # Create the environment folder path (e.g., simulation_results/env_0/)
+        data_folder = os.path.join(self.save_path, f"env_{env_idx}/data")
+        os.makedirs(data_folder, exist_ok=True)
+        
+        # Return the full path to the file inside the environment folder
+        return os.path.join(data_folder, filename)
+    
 
     def set_goal_position(self, goal_pos: torch.Tensor):
         """
@@ -325,7 +348,7 @@ class TrajectoryRecorder:
 
         # --- Saving Plot ---
         if self.save_path:
-            file_name = self._get_env_output_path(env_idx, file_name)
+            file_name = self._get_plots_output_path(env_idx, file_name)
             fig.savefig(file_name, bbox_inches='tight', dpi=300)
             self.logger.info(f"Plot saved successfully to: {self.save_path}")
 
@@ -340,8 +363,8 @@ class TrajectoryRecorder:
         if data_to_save is None:
             self.logger.info("No data recorded to save.")
             return
-
-        filename = self.save_path+ f"/{filename}"
+ 
+        filename = self.save_path + "/all_data_" + filename
         if format == 'npy':   
             np.save(filename, data_to_save.numpy())
             self.logger.info(f"Trajectory data saved to {filename} (NumPy format).")
@@ -372,7 +395,7 @@ class TrajectoryRecorder:
         # Full data shape: [num_timesteps, num_envs, num_rovers, record_dims]
         # Sliced data shape: [num_timesteps, num_rovers, record_dims]
         env_data_to_save = full_data[:, env_idx, :, :]
-        filename = self._get_env_output_path(env_idx,filename)
+        filename = self._get_data_output_path(env_idx, filename)
         # 2. Save the sliced tensor based on the requested format
         if format == 'npy':
             np.save(filename, env_data_to_save.numpy())
