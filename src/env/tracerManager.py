@@ -199,7 +199,8 @@ class TracerManager():
             angular_vel.transpose_(0, 1)
             if mode == '2d':
                 linear_vel = linear_vel[..., :2]
-                angular_vel = angular_vel[..., :2]
+                angular_vel = angular_vel[..., 2:]
+                angular_vel = angular_vel.repeat(1, 1, 2) # repeat z angular vel to match dimensions
             vel = torch.cat([linear_vel, angular_vel], dim=2)
             if env_idx != None:
                 vel = torch.index_select(input=vel, dim=0, index=env_idx)

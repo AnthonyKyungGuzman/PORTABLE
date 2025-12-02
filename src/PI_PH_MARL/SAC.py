@@ -60,7 +60,7 @@ class SAC():
         self.q_value_target_net_1.load_state_dict(q_value_net_1_weights)
         self.q_value_target_net_2.load_state_dict(q_value_net_2_weights)
 
-        self._continue_trainig()
+        
 
         """ Setup Collector """
         self.collector_config = {
@@ -86,7 +86,12 @@ class SAC():
             "seed": self.rl_cfg["seed"],
         }
 
+        
         self.current_frame = 0 
+        self.started_training = False
+
+        self._continue_training()
+        
         # Define losses for logging purposes
         self.loss_policy, self.loss_q_value_1, self.loss_q_value_2, self.alpha = None, None, None, None
         self._eval_mode()
@@ -152,7 +157,7 @@ class SAC():
                                 "save_trainer_interval": self.rl_cfg["save_trainer_interval"]
                             }
         
-    def _continue_trainig(self):
+    def _continue_training(self):
         if self.rl_cfg['args'].continue_training:
             self.load(self.rl_cfg['args'].checkpoint)
             self.collector_config["init_random_frames"] += self.rl_cfg['args'].checkpoint
@@ -200,6 +205,9 @@ class SAC():
 
             # Networks now train
             self._train_mode()
+            if not self.started_training:
+                self.logger.info("Started training \U0001F680")
+                self.started_training = True
 
             for iteration in range(self.trainer_config["optim_steps_per_batch"]):
 

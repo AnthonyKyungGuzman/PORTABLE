@@ -10,7 +10,7 @@ class Tracer():
     dim = [0.6200000, 0.585000, 0.235000] #TODO: get dimension from URDF file
     radius = 0.32 #Radius of the tracer to detect collisions
     radius_target = 1 + radius #radius in which the target cannot be near the tracers
-    radius_obstacle = 1.5 + radius #radius in which the obstacles cannot be near the tracers
+    radius_obstacle = 1 #radius in which the obstacles cannot be near the tracers
     # joint_names = ['left_wheel',  'right_wheel', 'fl_castor_wheel', 'fr_castor_wheel', 'rr_castor_wheel', 'rl_castor_wheel', 'fl_wheel', 'fr_wheel', 'rr_wheel', 'rl_wheel']
     joint_names = ['fl_wheel', 'rl_wheel', 'fr_wheel', 'rr_wheel'] #TODO: get joint names from URDF
     WHEEL_FACTOR = wheel_distance / 2

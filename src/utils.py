@@ -67,18 +67,18 @@ def getFileName(args):
     log_dir = ""
     if args.weights_dir != "none":
         log_dir = "logs/" + args.weights_dir
-
-    if args.pickle_file != "none":
-        log_dir = "logs/" + args.pickle_file
     else:
-        if args.eval:
-            log_dirs = [os.path.join("logs", d) for d in os.listdir("logs") if os.path.isdir(os.path.join("logs", d))]
-            log_dir = max(log_dirs, key=os.path.getmtime) #get latest log dir
+        if args.pickle_file != "none":
+            log_dir = "logs/" + args.pickle_file
         else:
-            log_dir = f"logs/{args.exp_name}-{datetime.now().strftime('%Y_%m_%d_%H%M%S')}"
-            if os.path.exists(log_dir):
-                shutil.rmtree(log_dir)
-            os.makedirs(log_dir, exist_ok=True)
+            if args.eval:
+                log_dirs = [os.path.join("logs", d) for d in os.listdir("logs") if os.path.isdir(os.path.join("logs", d))]
+                log_dir = max(log_dirs, key=os.path.getmtime) #get latest log dir
+            else:
+                log_dir = f"logs/{args.exp_name}-{datetime.now().strftime('%Y_%m_%d_%H%M%S')}"
+                if os.path.exists(log_dir):
+                    shutil.rmtree(log_dir)
+                os.makedirs(log_dir, exist_ok=True)
 
     args.log_dir = log_dir
 

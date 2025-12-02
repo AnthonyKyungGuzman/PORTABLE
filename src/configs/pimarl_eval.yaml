@@ -55,7 +55,7 @@ rl:
 
   # Setup trainer
   optim_steps_per_batch: 12        # Number of optimization steps per collection of data. 1
-  clip_grad_norm: False           # If True, the gradients will be clipped based on the total norm of the model parameters."
+  clip_grad_norm: True           # If True, the gradients will be clipped based on the total norm of the model parameters."
                                   # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).")
   clip_norm: 0.1                  # clips the gradients for a stable learning
   save_trainer_interval: 1000    # How often the trainer should be saved to disk. 10000

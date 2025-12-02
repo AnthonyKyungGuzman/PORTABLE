@@ -271,7 +271,7 @@ class ClothTransportEnv:
         ratio = self.env_cfg['env']['ratio_eval'] if self.eval_mode else self.env_cfg['env']['ratio']
         X_BOUNDARY = 1 * ratio 
         Y_BOUNDARY = 1 * ratio
-        OBSTACLES_RADIUS_RANGE = [0.1, 0.3] #from 10 cm to 50 cm      
+        OBSTACLES_RADIUS_RANGE = [0.2, 0.4] #from 20 cm to 40 cm      
 
         self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
         self.num_obstacles = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
@@ -305,8 +305,8 @@ class ClothTransportEnv:
 
         H_x = self.cloth.info['scaled_dim'][0] / 2
         H_y = self.cloth.info['scaled_dim'][1] / 2
-        MIN_CLEARANCE_X = H_x + Tracer.radius_obstacle
-        MIN_CLEARANCE_Y = H_y + Tracer.radius_obstacle
+        SHIFT_X = H_x + Tracer.radius_obstacle
+        SHIFT_Y = H_y + Tracer.radius_obstacle
         
         while torch.any(needs_placement) and attempt_count < max_attempts:
             attempt_count += 1
@@ -328,11 +328,14 @@ class ClothTransportEnv:
             random_signs_x = (2 * torch.randint(low=0, high=2, size=(num_candidates, 1), device=gs.device) - 1).to(gs.tc_float)
             random_signs_y = (2 * torch.randint(low=0, high=2, size=(num_candidates, 1), device=gs.device) - 1).to(gs.tc_float)
 
-            rand_x[mask_x_inside] = MIN_CLEARANCE_X * random_signs_x[mask_x_inside]
-            rand_y[mask_y_inside] = MIN_CLEARANCE_Y * random_signs_y[mask_y_inside]
+            rand_x_outside= torch.abs(rand_x[mask_x_inside]) + torch.rand((num_candidates,1), device=gs.device, dtype=gs.tc_float)[mask_x_inside] + SHIFT_X
+            rand_y_outside= torch.abs(rand_y[mask_y_inside]) + torch.rand((num_candidates,1), device=gs.device, dtype=gs.tc_float)[mask_y_inside] + SHIFT_Y
 
-            rand_x = torch.clamp(rand_x, min=min_x, max=max_x)
-            rand_y = torch.clamp(rand_y, min=min_y, max=max_y)
+            rand_x[mask_x_inside] = rand_x_outside * random_signs_x[mask_x_inside]
+            rand_y[mask_y_inside] = rand_y_outside * random_signs_y[mask_y_inside]
+
+            # rand_x = torch.clamp(rand_x, min=min_x, max=max_x)
+            # rand_y = torch.clamp(rand_y, min=min_y, max=max_y)
 
             candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)*self.MIN_HEIGHT_OBSTACLE_INIT], dim=1).unsqueeze(1) # Shape [num_candidates, 1, 3]
 
@@ -463,12 +466,16 @@ class ClothTransportEnv:
 
     def _add_obstacle_entities(self):
         self.obstacles = []
+        fixed_obstacle = False
+        if self.eval_mode:
+            fixed_obstacle = True
         for i in range(self.num_obstacles):
             self.obstacles.append(self.scene.add_entity(
                     morph=gs.morphs.Cylinder(pos=self.obstacle_pos[0,i].cpu().numpy(),
                                     visualization=self.env_cfg["visualize_target"],
                                     height=1.5,
-                                    radius=self.obstacle_radii[0,i].cpu().numpy()),
+                                    radius=self.obstacle_radii[0,i].cpu().numpy(),
+                                    fixed=fixed_obstacle),
             ))  
     
     def _get_tracer_2_feature_distance(self, feature_pos, radii=0, use_radii=False, mode='3d', env_idx=None, use_only_feature_radii=False): #get distance to obstacles or target

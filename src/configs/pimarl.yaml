@@ -6,7 +6,7 @@ rl:
   n_env_eval: 1                          # Number of environments for evaluation
   max_steps_per_episode: 100 
   reward:
-    type: ["target"] #["neighbor","obstacles","target"]
+    type: ["neighbor","obstacles","target"]
     distances:          #rho parameters from paper
       safe: 0.6           # m of radius
       obs: 1.5            # m of allowed distance to get near the obstacle
@@ -14,12 +14,12 @@ rl:
     weights:
       obs: 25
       reach_goal: 75
-      goal: 8
+      goal: 30
       neigh_collision: 10
       ovlp: 3
       ovstrch: 5
     delta:
-      ovlp: 0.5         # cm allowed to get closer
+      ovlp: 0.7         # cm allowed to get closer
       ovstrch: 0.3      # cm allowed to get farther
     zeta:
       obs: 0.5          # decreasing constant
@@ -35,29 +35,29 @@ rl:
   communication_radius: 1.0      # communication radius of the agents
 
   # Setup collector
-  total_frames: 10000           # total frames for training    4000000
+  total_frames: 20000           # total frames for training    4000000
   frames_per_batch: 1             # Time-length of a batch
-  init_random_frames: 50         # number of frames for which the policy is ignored before it is called 
+  init_random_frames: 75         # number of frames for which the policy is ignored before it is called 
 
   # Setup Loss Module
   gamma: 0.99                     # gamma value for the discounted reward
-  alpha_init: 5.0                 # initial alpha, weights the entropy regularization
+  alpha_init: 7.0                 # initial alpha, weights the entropy regularization
   min_alpha: 0.1                  # min alpha, weights the entropy regularization
-  max_alpha: 10.0                 # max alpha, weights the entropy regularization
-  lr_alpha: 9.7e-5                  # step size alpha adjustment
+  max_alpha: 14.0                 # max alpha, weights the entropy regularization
+  lr_alpha: 3e-5                  # step size alpha adjustment
   tau: 0.005
 
   # Setup optimizer
-  lr: 9.7e-4                        # learning rate for Adam optimizer 1e-4  
+  lr: 3e-4                        # learning rate for Adam optimizer 1e-4  
   # Setup replay buffer
   batch_size: 10000                # batch size 1024
-  max_size: 2500000               # max size of the replay buffer
+  max_size: 10000000               # max size of the replay buffer
 
   # Setup trainer
-  optim_steps_per_batch: 12        # Number of optimization steps per collection of data. 1
-  clip_grad_norm: False           # If True, the gradients will be clipped based on the total norm of the model parameters."
+  optim_steps_per_batch: 15        # Number of optimization steps per collection of data. 1
+  clip_grad_norm: True           # If True, the gradients will be clipped based on the total norm of the model parameters."
                                   # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).")
-  clip_norm: 0.1                  # clips the gradients for a stable learning
+  clip_norm: 10.0                  # clips the gradients for a stable learning 0.1
   save_trainer_interval: 1000    # How often the trainer should be saved to disk. 10000
   
   reward_scaling: 1               #
