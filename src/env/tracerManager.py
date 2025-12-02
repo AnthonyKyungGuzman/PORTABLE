@@ -144,6 +144,9 @@ class TracerManager():
         # Convert the list of positions back to a NumPy array for use
         return np.hstack([np.array(tracers_pos), np.array(Tracer.z_starting_value).repeat(len(tracers_pos),axis=0)[:,None]]) #concatenate z value
     
+    def get_agents_num(self):
+        return self.info["num_tracers"]
+    
     def reset_tracers(self,env_idx=None):
         self._reset_tracers_vel(env_idx)
         self._reset_tracers_pos(env_idx)
@@ -200,7 +203,6 @@ class TracerManager():
             if mode == '2d':
                 linear_vel = linear_vel[..., :2]
                 angular_vel = angular_vel[..., 2:]
-                angular_vel = angular_vel.repeat(1, 1, 2) # repeat z angular vel to match dimensions
             vel = torch.cat([linear_vel, angular_vel], dim=2)
             if env_idx != None:
                 vel = torch.index_select(input=vel, dim=0, index=env_idx)

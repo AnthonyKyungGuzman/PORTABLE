@@ -37,18 +37,30 @@ def train(env_cfg, rl_cfg, logger):
     # logger.info(f"{TRAINING_STR} : Eval env created \U00002705 ")
     # logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
 
+    rewards_eval_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
+    neighbor_eval_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
+    obstacle_eval_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
+    target_eval_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
+
+    eval_reward_mavg = [rewards_eval_mavg, neighbor_eval_reward_mavg, obstacle_eval_reward_mavg, target_eval_reward_mavg]
+
     agent = SAC(rl_cfg=rl_cfg, logger=logger)
       
     states , _= train_env.reset()
     train_env.start_recording()
     logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
 
+    actions = torch.zeros((2, 4, 2), device=gs.device, dtype=gs.tc_float)
+    actions[0,0,0] = 0
+    actions[0,0,1] = 1
+
     for i in tqdm(range(rl_cfg['rl']['total_frames'])):
         agent.tick()
-        with torch.no_grad():
-            actions = agent.act(states)
+        # with torch.no_grad():
+        #     actions = agent.act(states)
+        
         next_states, rewards, dones, extras  = train_env.step(actions)
-        agent.update(states, actions, next_states, rewards, dones, extras)
+        # agent.update(states, actions, next_states, rewards, dones, extras)
         states = next_states
 
         #logging
@@ -134,21 +146,20 @@ def train(env_cfg, rl_cfg, logger):
                 #                target_reward_std_str: target_reward_mavg.get_std_dev()[env_idx]})
                 
                 
-        # evaluate(rl_cfg, logger, agent, eval_env)
+        # evaluate(rl_cfg, logger, agent, eval_env, eval_reward_mavg)
     
    
     train_env.stop_recording()
     
 
 
-def evaluate(rl_cfg, logger, agent, env):#(rl_cfg, agent, env, logger):
+def evaluate(rl_cfg, logger, agent, env, eval_reward_mavg):#(rl_cfg, agent, env, logger):
+
+    rewards_eval_mavg, neighbor_eval_reward_mavg, obstacle_eval_reward_mavg, target_eval_reward_mavg = eval_reward_mavg
 
     # Evaluate if considered
     if agent.get_current_frame() % rl_cfg["rl"]["evaluation_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
-        rewards_eval_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
-        neighbor_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
-        obstacle_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
-        target_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
+        
 
         cum_rew = np.zeros([rl_cfg["rl"]["num_test_episodes"]])
         with torch.no_grad():
@@ -170,9 +181,9 @@ def evaluate(rl_cfg, logger, agent, env):#(rl_cfg, agent, env, logger):
                     cum_rew[episode] = eval_cum_rew
                     rewards_eval_mavg.add_reward(torch.tensor((eval_cum_rew,),device=gs.device,dtype=gs.tc_float))
                     reward_neighbor, reward_target, reward_obstacles =env.get_rewards()
-                    neighbor_reward_mavg.add_reward(torch.sum(reward_neighbor,dim=-1))
-                    obstacle_reward_mavg.add_reward(torch.sum(reward_obstacles,dim=-1))
-                    target_reward_mavg.add_reward(torch.sum(reward_target,dim=-1))
+                    neighbor_eval_reward_mavg.add_reward(torch.sum(reward_neighbor,dim=-1))
+                    obstacle_eval_reward_mavg.add_reward(torch.sum(reward_obstacles,dim=-1))
+                    target_eval_reward_mavg.add_reward(torch.sum(reward_target,dim=-1))
 
                 print(f"Time steps in eval episode {episode} : {time_step}")
 
@@ -191,13 +202,13 @@ def evaluate(rl_cfg, logger, agent, env):#(rl_cfg, agent, env, logger):
                     "eval_reward_std":  std_cum_rew, 
                     "eval_instance": int(agent.get_current_frame() / rl_cfg["rl"]["evaluation_interval"]),
                     "eval_reward_ma": rewards_eval_mavg.get_average(),
-                    "eval_reward_std": rewards_eval_mavg.get_std_dev(),
-                    "eval_reward_obstacle_ma": obstacle_reward_mavg.get_average(),
-                    "eval_reward_obstacle_std": obstacle_reward_mavg.get_std_dev(),
-                    "eval_reward_neighbor_ma": neighbor_reward_mavg.get_average(),
-                    "eval_reward_obstacle_std": neighbor_reward_mavg.get_std_dev(),
-                    "eval_reward_target_ma": target_reward_mavg.get_average(),
-                    "eval_reward_target_std": target_reward_mavg.get_std_dev()})
+                    "eval_reward_ma_std": rewards_eval_mavg.get_std_dev(),
+                    "eval_reward_obstacle_ma": obstacle_eval_reward_mavg.get_average(),
+                    "eval_reward_obstacle_std": obstacle_eval_reward_mavg.get_std_dev(),
+                    "eval_reward_neighbor_ma": neighbor_eval_reward_mavg.get_average(),
+                    "eval_reward_neighbor_std": neighbor_eval_reward_mavg.get_std_dev(),
+                    "eval_reward_target_ma": target_eval_reward_mavg.get_average(),
+                    "eval_reward_target_std": target_eval_reward_mavg.get_std_dev()})
         logger.info("\n-------------------------------------------\n")
         logger.info(f"{TRAINING_STR}: Evaluation instance {int(agent.get_current_frame() / rl_cfg['rl']['evaluation_interval'])}")
         logger.info("")
