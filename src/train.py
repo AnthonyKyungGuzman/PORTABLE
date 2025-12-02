@@ -28,14 +28,14 @@ def train(env_cfg, rl_cfg, logger):
     target_reward_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env'], device=gs.device)
 
     
-    logger.info(f"{TRAINING_STR} : Creating eval env ... ")
-    eval_env = ClothTransportEnv(env_cfg=env_cfg.copy(),
-                                rl_cfg=rl_cfg,
-                                logger=logger,
-                                show_viewer=False,
-                                eval_mode=True)
-    logger.info(f"{TRAINING_STR} : Eval env created \U00002705 ")
-    logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
+    # logger.info(f"{TRAINING_STR} : Creating eval env ... ")
+    # eval_env = ClothTransportEnv(env_cfg=env_cfg.copy(),
+    #                             rl_cfg=rl_cfg,
+    #                             logger=logger,
+    #                             show_viewer=False,
+    #                             eval_mode=True)
+    # logger.info(f"{TRAINING_STR} : Eval env created \U00002705 ")
+    # logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
 
     agent = SAC(rl_cfg=rl_cfg, logger=logger)
       
@@ -134,7 +134,7 @@ def train(env_cfg, rl_cfg, logger):
                 #                target_reward_std_str: target_reward_mavg.get_std_dev()[env_idx]})
                 
                 
-        evaluate(rl_cfg, logger, agent, eval_env)
+        # evaluate(rl_cfg, logger, agent, eval_env)
     
    
     train_env.stop_recording()
@@ -173,6 +173,8 @@ def evaluate(rl_cfg, logger, agent, env):#(rl_cfg, agent, env, logger):
                     neighbor_reward_mavg.add_reward(torch.sum(reward_neighbor,dim=-1))
                     obstacle_reward_mavg.add_reward(torch.sum(reward_obstacles,dim=-1))
                     target_reward_mavg.add_reward(torch.sum(reward_target,dim=-1))
+
+                print(f"Time steps in eval episode {episode} : {time_step}")
 
                 env.trajectory_recorder.plot_trajectories(env_idx=0,
                                                 figure_title=f"Tracer Trajectory Eval: {int(agent.get_current_frame()/rl_cfg['rl']['evaluation_interval'])} EP: {episode}",

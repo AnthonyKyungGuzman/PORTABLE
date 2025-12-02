@@ -12,7 +12,7 @@ from utils import TrajectoryRecorder
 class ClothTransportEnv:
     GOAL_RADIUS=0.1 #in cm
     GOAL_RADIUS_TRACER = GOAL_RADIUS
-    GOAL_RADIUS_OBSTACLE = 1.0
+    GOAL_RADIUS_OBSTACLE = 1.0  # distance to be apart from obstacle
     MIN_HEIGHT_OBSTACLE_INIT = 0.8 #if obstacles not initialized at minimum this height objects bounce and go away
     COLLISION_THRESHOLD = 0.001
     def __init__(self, env_cfg, rl_cfg, logger, show_viewer=False, eval_mode=False):
@@ -59,6 +59,8 @@ class ClothTransportEnv:
             ),
             show_viewer=show_viewer,
         )
+
+        
         
         self._add_camera()
         self._add_scene_entities()
@@ -153,7 +155,7 @@ class ClothTransportEnv:
 
     def step(self, actions):
 
-        actions = self.rl_cfg['action_scaling'] * actions
+        # actions = self.rl_cfg['action_scaling'] * actions
 
         self.tracer_mngr.update_vel(actions)
         if self.env_cfg["visualize_target"]:
@@ -266,19 +268,32 @@ class ClothTransportEnv:
         
 
     def _env_setup(self):
-        MIN_OBSTACLES = 3
-        MAX_OBSTACLES = self.env_cfg['env']['max_num_obstacles_eval'] if self.eval_mode else self.env_cfg['env']['max_num_obstacles']
+
         ratio = self.env_cfg['env']['ratio_eval'] if self.eval_mode else self.env_cfg['env']['ratio']
         X_BOUNDARY = 1 * ratio 
-        Y_BOUNDARY = 1 * ratio
-        OBSTACLES_RADIUS_RANGE = [0.2, 0.4] #from 20 cm to 40 cm      
-
+        Y_BOUNDARY = 1 * ratio           
         self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
-        self.num_obstacles = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
-        self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
         self.info['env_bounds'] = self.env_bounds
+
+
+        self.obstacles_enabled = self.env_cfg['env']['enable_obstacles_eval'] if self.eval_mode else self.env_cfg['env']['enable_obstacles']
+
+        MIN_OBSTACLES = 0
+        MAX_OBSTACLES = 0
+        OBSTACLES_RADIUS_RANGE = None
+        NUM_OBSTACLES = 0
+        
+        if self.obstacles_enabled:
+            MIN_OBSTACLES = 3
+            MAX_OBSTACLES = self.env_cfg['env']['max_num_obstacles_eval'] if self.eval_mode else self.env_cfg['env']['max_num_obstacles']
+            OBSTACLES_RADIUS_RANGE = [0.2, 0.4] #from 20 cm to 40 cm   
+            NUM_OBSTACLES = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
+
+        self.num_obstacles = NUM_OBSTACLES
+        self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
         self.info['num_obstacles'] = self.num_obstacles
         self.info['obstacles_radius_range'] = self.env_obstacle_radius_range
+
 
         #  self.env_wall_box_size = (2,4,5) 
         # self.box = self.scene.add_entity(
@@ -290,10 +305,18 @@ class ClothTransportEnv:
     def _resample_obstacles(self, envs_idx, init=False):
 
         if init:
+            if not self.obstacles_enabled:
+                self.obstacle_radii = torch.empty((self.num_envs, self.num_obstacles), device=gs.device, dtype=gs.tc_float)
+                self.obstacle_pos = torch.empty((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float)
+                return
+                 
             min_obs_r, max_obs_r = self.env_obstacle_radius_range
             rand_range = max_obs_r - min_obs_r
             self.obstacle_radii = (torch.rand(1, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r).repeat(self.num_envs,1)
             self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float) 
+        
+        if not self.obstacles_enabled:
+            return
 
         min_x, max_x, min_y, max_y = self.env_bounds
 
@@ -380,6 +403,8 @@ class ClothTransportEnv:
  
     
     def _repositon_obstacle_entities(self, envs_idx=None):
+        if not self.obstacles_enabled:
+            return
         envs_idx = self.num_envs if envs_idx == None else envs_idx
         obstacles_pose = self.obstacle_pos[envs_idx]
         for i in range(self.num_obstacles):
@@ -465,6 +490,10 @@ class ClothTransportEnv:
             self.logger.warning(f"\U000026A0: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
 
     def _add_obstacle_entities(self):
+
+        if not self.obstacles_enabled:
+            return
+        
         self.obstacles = []
         fixed_obstacle = False
         if self.eval_mode:
@@ -547,18 +576,22 @@ class ClothTransportEnv:
         target_distance = self._get_tracer_2_feature_distance(self.commands, mode='2d')/self.init_goal_distance_buf
         target_angle = self._get_angle_to_feature(self.commands)/torch.pi
 
-        obstacles_distances = self._get_tracer_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
-        obstacles_angles = self._get_angle_to_feature(self.obstacle_pos)
-        _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2)
+        if not self.obstacles_enabled:
+            obstacle_distance = torch.ones((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
+            obstacle_angle = torch.ones((self.num_envs, self.tracer_mngr.info["num_tracers"], 1), device=gs.device, dtype=gs.tc_float)
+        else:
+            obstacles_distances = self._get_tracer_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
+            obstacles_angles = self._get_angle_to_feature(self.obstacle_pos)
+            _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2)
 
-        index_prepared = obstacles_min_distances_idx.unsqueeze(2)
-        obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
-        obstacle_angle = torch.gather(input=obstacles_angles, dim=2, index=index_prepared)
+            index_prepared = obstacles_min_distances_idx.unsqueeze(2)
+            obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
+            obstacle_angle = torch.gather(input=obstacles_angles, dim=2, index=index_prepared)
 
-        obstacles_idx = (obstacle_distance  <= self.reward_cfg["distances"]["obs"])
+            obstacles_idx = (obstacle_distance  <= self.reward_cfg["distances"]["obs"])
 
-        obstacle_distance[~obstacles_idx] = -1 #-torch.inf
-        obstacle_angle[~obstacles_idx] = -10 #-torch.inf
+            obstacle_distance[~obstacles_idx] = -1 #-torch.inf
+            obstacle_angle[~obstacles_idx] = -10 #-torch.inf
 
         comm_graph = self.tracer_mngr.get_communication_graph()
         tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
@@ -621,19 +654,21 @@ class ClothTransportEnv:
 
     def _reward_obstacles(self):
         obstacle_reward = torch.zeros((self.num_envs, self.tracer_mngr.info["num_tracers"],1), device=gs.device, dtype=gs.tc_float)
-        obstacles_distances = self._get_tracer_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
-        _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2)
-        index_prepared = obstacles_min_distances_idx.unsqueeze(2)
-        obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
+        
+        if self.obstacles_enabled:
+            obstacles_distances = self._get_tracer_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
+            _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2)
+            index_prepared = obstacles_min_distances_idx.unsqueeze(2)
+            obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
 
-        obstacle_in_obs_distance_idx = (obstacle_distance  <= self.reward_cfg["distances"]["obs"]) & (obstacle_distance > self.reward_cfg["distances"]["safe"] )
+            obstacle_in_obs_distance_idx = (obstacle_distance  <= self.reward_cfg["distances"]["obs"]) & (obstacle_distance > self.reward_cfg["distances"]["safe"] )
 
-        reward_in_obs_distance = self.reward_cfg["weights"]["obs"]*torch.exp(-(obstacle_distance -self.reward_cfg["distances"]["safe"])/self.reward_cfg["zeta"]["obs"])
+            reward_in_obs_distance = self.reward_cfg["weights"]["obs"]*torch.exp(-(obstacle_distance -self.reward_cfg["distances"]["safe"])/self.reward_cfg["zeta"]["obs"])
 
-        obstacle_in_safe_distance_idx = (obstacle_distance  <= self.reward_cfg["distances"]["safe"])
+            obstacle_in_safe_distance_idx = (obstacle_distance  <= self.reward_cfg["distances"]["safe"])
 
-        obstacle_reward[obstacle_in_obs_distance_idx] = reward_in_obs_distance[obstacle_in_obs_distance_idx]
-        obstacle_reward[obstacle_in_safe_distance_idx] = self.reward_cfg["weights"]["obs"]
+            obstacle_reward[obstacle_in_obs_distance_idx] = reward_in_obs_distance[obstacle_in_obs_distance_idx]
+            obstacle_reward[obstacle_in_safe_distance_idx] = self.reward_cfg["weights"]["obs"]
 
         return obstacle_reward
 

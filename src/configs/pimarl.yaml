@@ -2,7 +2,7 @@ rl:
   n_actions: 2                           # Number of actions per agent
   n_states: 12                           # Number of states per agent
   n_agents: 4                            # Number of agents per environment
-  n_env: 5000                            # Number of environments for training 
+  n_env: 1                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
   max_steps_per_episode: 100 
   reward:
