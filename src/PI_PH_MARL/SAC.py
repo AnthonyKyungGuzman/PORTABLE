@@ -312,13 +312,21 @@ class SAC():
             self.sac_config["alpha"] = self.sac_config["alpha_max"]
             self.sac_config["alpha"].requires_grad = True
 
+    def save_model(self):
+        # Save model
+        torch.save(self.q_value_target_net_1, self.targets_path+'/q_value_target_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name']) +'_model'+'.pth')
+        torch.save(self.q_value_target_net_2, self.targets_path+'/q_value_target_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth')
+        torch.save(self.q_value_net_1, self.q_path+'/q_value_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth')
+        torch.save(self.q_value_net_2, self.q_path+'/q_value_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth')
+        torch.save(self.actor_net, self.actor_path+'/actor_net_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth')
+
     def save(self):
-        # Save target weights
-        torch.save(self.q_value_target_net_1, self.targets_path+'/q_value_target_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
-        torch.save(self.q_value_target_net_2, self.targets_path+'/q_value_target_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
-        torch.save(self.q_value_net_1, self.q_path+'/q_value_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
-        torch.save(self.q_value_net_2, self.q_path+'/q_value_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
-        torch.save(self.actor_net, self.actor_path+'/actor_net_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
+        # Save weights
+        torch.save(self.q_value_target_net_1.state_dict(), self.targets_path+'/q_value_target_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
+        torch.save(self.q_value_target_net_2.state_dict(), self.targets_path+'/q_value_target_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
+        torch.save(self.q_value_net_1.state_dict(), self.q_path+'/q_value_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
+        torch.save(self.q_value_net_2.state_dict(), self.q_path+'/q_value_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
+        torch.save(self.actor_net.state_dict(), self.actor_path+'/actor_net_'+self.rl_cfg["scenario_name"]+'_'+str(self.current_frame)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth')
 
     def _display_metrics(self, rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2):
         if self.current_frame % self.rl_cfg["save_trainer_interval"] == 0 and self.current_frame >= self.collector_config["init_random_frames"]:
@@ -354,29 +362,28 @@ class SAC():
         
     def load(self,ckpt):
 
+        # Load NN Model
+        targets_1_file_model =self.targets_path+'/q_value_target_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth'
+        targets_2_file_model =self.targets_path+'/q_value_target_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth'
+        q_1_file_model = self.q_path+'/q_value_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth'
+        q_2_file_model = self.q_path+'/q_value_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth'
+        actor_file_model = self.actor_path+'/actor_net_'+self.rl_cfg["scenario_name"]+'_'+str(self.rl_cfg['neural_network_name'] )+'_model'+'.pth'
+
+        self.q_value_net_1 = torch.load(q_1_file_model, map_location=gs.device, weights_only=False)
+        self.q_value_net_2 = torch.load(q_2_file_model, map_location=gs.device, weights_only=False)
+        self.q_value_target_net_1  = torch.load(targets_1_file_model, map_location=gs.device, weights_only=False)
+        self.q_value_target_net_2  = torch.load(targets_2_file_model, map_location=gs.device, weights_only=False)
+        self.actor_net = torch.load(actor_file_model, map_location=gs.device, weights_only=False)
+
+        # Load NN weights
         targets_1_file =self.targets_path+'/q_value_target_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(ckpt)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth'
         targets_2_file =self.targets_path+'/q_value_target_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(ckpt)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth'
         q_1_file = self.q_path+'/q_value_net_1_'+self.rl_cfg["scenario_name"]+'_'+str(ckpt)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth'
         q_2_file = self.q_path+'/q_value_net_2_'+self.rl_cfg["scenario_name"]+'_'+str(ckpt)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth'
         actor_file = self.actor_path+'/actor_net_'+self.rl_cfg["scenario_name"]+'_'+str(ckpt)+'_'+str(self.rl_cfg['neural_network_name'] )+'.pth'
 
-        # self.q_value_net_1.load_state_dict(torch.load(q_1_file, map_location=gs.device))
-        # self.q_value_net_2.load_state_dict(torch.load(q_2_file, map_location=gs.device))
-
-        # self.q_value_target_net_1.load_state_dict(torch.load(targets_1_file, map_location=gs.device))
-        # self.q_value_target_net_2.load_state_dict(torch.load(targets_2_file, map_location=gs.device))
-
-        # self.actor_net.load_state_dict(torch.load(actor_file, map_location=gs.device))
-
-        loaded_q_value_net_1 = torch.load(q_1_file, map_location=gs.device, weights_only=False)
-        loaded_q_value_net_2 = torch.load(q_2_file, map_location=gs.device, weights_only=False)
-
-        loaded_q_value_target_net_1 = torch.load(targets_1_file, map_location=gs.device, weights_only=False)
-        loaded_q_value_target_net_2 = torch.load(targets_2_file, map_location=gs.device, weights_only=False)
-        loaded_actor_net = torch.load(actor_file, map_location=gs.device, weights_only=False)
-
-        self.actor_net.load_state_dict(loaded_actor_net.state_dict())
-        self.q_value_net_1.load_state_dict(loaded_q_value_net_1.state_dict())
-        self.q_value_net_2.load_state_dict(loaded_q_value_net_2.state_dict())
-        self.q_value_target_net_1.load_state_dict(loaded_q_value_target_net_1.state_dict())
-        self.q_value_target_net_2.load_state_dict(loaded_q_value_target_net_2.state_dict())
+        self.actor_net.load_state_dict(torch.load(actor_file, map_location=gs.device, weights_only=True))
+        self.q_value_net_1.load_state_dict(torch.load(q_1_file, map_location=gs.device, weights_only=True))
+        self.q_value_net_2.load_state_dict(torch.load(q_2_file, map_location=gs.device, weights_only=True))
+        self.q_value_target_net_1.load_state_dict(torch.load(targets_1_file, map_location=gs.device, weights_only=True))
+        self.q_value_target_net_2.load_state_dict(torch.load(targets_2_file, map_location=gs.device, weights_only=True))

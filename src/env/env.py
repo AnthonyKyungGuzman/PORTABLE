@@ -14,7 +14,8 @@ class ClothTransportEnv:
     GOAL_RADIUS_TRACER = GOAL_RADIUS
     GOAL_RADIUS_OBSTACLE = 1.0  # distance to be apart from obstacle
     MIN_HEIGHT_OBSTACLE_INIT = 0.8 #if obstacles not initialized at minimum this height objects bounce and go away
-    COLLISION_THRESHOLD = 0.001
+    OBSTACLE_COLLISION_THRESHOLD = 0.055 #
+    TRACER_COLLISION_THRESHOLD = 0.057
     def __init__(self, env_cfg, rl_cfg, logger, show_viewer=False, eval_mode=False):
         
         env_cfg['sim']["visualize_target"] = show_viewer
@@ -37,7 +38,7 @@ class ClothTransportEnv:
         self.rendered_env_num = min(5, self.num_envs)
 
         self.dt = self.env_cfg['dt']
-        episode_length = self.rl_cfg["max_frames_eval"] if self.eval_mode else  self.rl_cfg["max_steps_per_episode"]
+        episode_length = self.rl_cfg["max_steps_per_episode_eval"] if self.eval_mode else  self.rl_cfg["max_steps_per_episode"]
         self.max_episode_length = math.ceil(episode_length / self.dt) # max lenght in step of the simulation
 
         # create scene
@@ -159,37 +160,62 @@ class ClothTransportEnv:
 
     def step(self, actions):
 
-        self.tracer_mngr.update_vel(actions)
-        if self.env_cfg["visualize_target"]:
-            self.target.set_pos(self.commands, zero_velocity=True)
+        total_reward = torch.zeros_like(self.episode_return_per_agent) # N_envs x N_agents
+        reset_envs_idx = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        active_envs_mask = torch.ones(self.num_envs, dtype=torch.bool, device=self.device)
 
-        if self.entities_cfg['cloth']['vizualize']:
-            self.cloth.update_motion(tracer_mng=self.tracer_mngr)
+        envs_states = torch.zeros((self.num_envs,self.num_agents,self.num_states), dtype=gs.tc_float, device=self.device)
+        
+        self.tracer_mngr.update_vel(actions) 
+        
+        K = self.rl_cfg["skipping_frames"] if self.rl_cfg["frame_skipping"] else 1
 
-        if self.entities_cfg['camera']['record']:
-            for i in range(len(self.entities_cfg['camera']['pos'])):
-                self.camera[i].render()
+        for _ in range(K):
 
-        self.scene.step()
+            if self.env_cfg["visualize_target"]:
+                self.target.set_pos(self.commands, zero_velocity=True)
 
-        self.episode_length_buf += 1
-        states = self._get_states()
-        rewards = self._rewards()
+            if self.entities_cfg['cloth']['vizualize']:
+                self.cloth.update_motion(tracer_mng=self.tracer_mngr)
 
-        self.episode_return_per_agent += rewards
-        self.episode_return += torch.sum(torch.sum(rewards,dim=-1),dim=-1)
-        _, collision_envs_idx = self._check_collisions()
-        _,_,_, dones_envs_idx = self._at_target()
+            if self.entities_cfg['camera']['record']:
+                for i in range(len(self.entities_cfg['camera']['pos'])):
+                    self.camera[i].render()
 
-        timeout_envs_idx = (self.episode_length_buf > self.max_episode_length)
+            self.scene.step()
+            
+            rewards = self._rewards()
+            _, collision_envs_idx = self._check_collisions()
+            _,_,_, dones_envs_idx = self._at_target()
 
+            total_reward[active_envs_mask] += rewards[active_envs_mask]
+            envs_states[active_envs_mask] = self._get_states()[active_envs_mask]
+
+            timeout_envs_idx = (self.episode_length_buf > self.max_episode_length)
+            
+            current_reset_idx = collision_envs_idx | dones_envs_idx | timeout_envs_idx
+                
+            reset_envs_idx = reset_envs_idx | current_reset_idx
+
+            self.episode_length_buf[~current_reset_idx] += 1
+
+            active_envs_mask = active_envs_mask & (~current_reset_idx)
+            
+            if torch.all(reset_envs_idx):
+                break
+        
+        # final_states = self._get_states()
+        
+        # Update cumulative episode returns for logging
+        self.episode_return_per_agent += total_reward
+        self.episode_return += torch.sum(torch.sum(total_reward,dim=-1),dim=-1)
+
+        # Populate extras dictionary with final/cumulative results
         self.extras["times_out"] = timeout_envs_idx.nonzero(as_tuple=False).reshape(-1)
         self.extras["collisions"] = collision_envs_idx.nonzero(as_tuple=False).reshape(-1)
         self.extras["dones"] = dones_envs_idx.nonzero(as_tuple=False).reshape(-1)
-        self.extras["states"] = states
-        self.extras["actions"] = actions
-
-        reset_envs_idx = collision_envs_idx | dones_envs_idx | timeout_envs_idx
+        self.extras["states"] = envs_states # Last state observed
+        self.extras["actions"] = actions    # The single action commanded
 
         if not self.eval_mode:
             self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
@@ -197,7 +223,49 @@ class ClothTransportEnv:
         if self.eval_mode:
             self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
 
-        return states, rewards.squeeze(-1), reset_envs_idx, self.extras      
+        return envs_states, total_reward.squeeze(-1), reset_envs_idx, self.extras
+
+        #     if self.env_cfg["visualize_target"]:
+        #         self.target.set_pos(self.commands, zero_velocity=True)
+
+        #     if self.entities_cfg['cloth']['vizualize']:
+        #         self.cloth.update_motion(tracer_mng=self.tracer_mngr)
+
+        #     if self.entities_cfg['camera']['record']:
+        #         for i in range(len(self.entities_cfg['camera']['pos'])):
+        #             self.camera[i].render()
+
+        #     self.scene.step()
+
+        #     self.episode_length_buf += 1
+        #     states = self._get_states()
+        #     rewards = self._rewards()
+
+        #     self.episode_return_per_agent += rewards
+        #     self.episode_return += torch.sum(torch.sum(rewards,dim=-1),dim=-1)
+        #     _, collision_envs_idx = self._check_collisions()
+        #     _,_,_, dones_envs_idx = self._at_target()
+
+        #     timeout_envs_idx = (self.episode_length_buf > self.max_episode_length)
+
+        #     self.extras["times_out"] = timeout_envs_idx.nonzero(as_tuple=False).reshape(-1)
+        #     self.extras["collisions"] = collision_envs_idx.nonzero(as_tuple=False).reshape(-1)
+        #     self.extras["dones"] = dones_envs_idx.nonzero(as_tuple=False).reshape(-1)
+        #     self.extras["states"] = states
+        #     self.extras["actions"] = actions
+
+        #     reset_envs_idx = collision_envs_idx | dones_envs_idx | timeout_envs_idx
+
+        #     if torch.all(reset_envs_idx):
+        #         break
+
+        # if not self.eval_mode:
+        #     self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
+
+        # if self.eval_mode:
+        #     self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
+
+        # return states, rewards.squeeze(-1), reset_envs_idx, self.extras      
 
     def start_recording(self):
         if self.entities_cfg['camera']['record']:
@@ -492,6 +560,9 @@ class ClothTransportEnv:
             failed_global_indices = envs_idx[failed_local_indices].tolist()
             self.logger.warning(f"\U000026A0: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
 
+        # self.commands[0,0] = 1.9
+        # self.commands[0,1] = 1.7 
+
     def _add_obstacle_entities(self):
 
         if not self.obstacles_enabled:
@@ -559,8 +630,8 @@ class ClothTransportEnv:
     def _check_collisions(self):
         distances_obstacles = self._get_tracer_2_feature_distance(self.obstacle_pos, radii=self.obstacle_radii, use_radii=True, mode='2d')
         distances_tracers = self.tracer_mngr.get_tracer_2_tracer_distance(use_radii=True, mode='2d')
-        collision_mask_obstacles = distances_obstacles <= self.COLLISION_THRESHOLD 
-        collision_mask_tracers = distances_tracers <= self.COLLISION_THRESHOLD
+        collision_mask_obstacles = distances_obstacles <= self.OBSTACLE_COLLISION_THRESHOLD 
+        collision_mask_tracers = distances_tracers <= self.TRACER_COLLISION_THRESHOLD
         collision_mask_obstacles = torch.any(collision_mask_obstacles, dim=-1)
         collision_mask_tracers = torch.any(collision_mask_tracers, dim=-1)
         collision_mask = collision_mask_obstacles | collision_mask_tracers
@@ -676,9 +747,9 @@ class ClothTransportEnv:
 
     def _reward_neighbor(self):
         reward_neigh_collision = self._reward_neighbor_collision()
-        reward_neigh_formation = self._reward_neighbor_formation()
+        # reward_neigh_formation = self._reward_neighbor_formation()
 
-        return reward_neigh_collision + reward_neigh_formation
+        return reward_neigh_collision #+ reward_neigh_formation
 
     def _reward_obstacles(self):
         obstacle_reward = torch.zeros((self.num_envs, self.num_agents,1), device=gs.device, dtype=gs.tc_float)
@@ -723,7 +794,8 @@ class ClothTransportEnv:
         tracers_distances = self.tracer_mngr.get_tracer_2_tracer_distance(mode='2d')
         tracers_min_distances, _ = torch.min(tracers_distances, dim=2)
 
-        tracer_in_safe_distance_idx = (tracers_min_distances <= self.reward_cfg["distances"]["safe"])
+        tracer_in_safe_distance_idx = ( tracers_min_distances <= self.reward_cfg["distances"]["safe"])
+        tracer_in_safe_distance_idx = tracer_in_safe_distance_idx.unsqueeze(2)
         neighbor_collision_reward[tracer_in_safe_distance_idx] = self.reward_cfg["weights"]["neigh_collision"]
 
         return neighbor_collision_reward

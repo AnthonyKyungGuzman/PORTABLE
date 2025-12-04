@@ -1,30 +1,30 @@
 rl:
   n_actions: 2                           # Number of actions per agent
-  n_states: 12                           # Number of states per agent
+  n_states: 13                           # Number of states per agent
   n_agents: 4                            # Number of agents per environment
   n_env: 5000                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
-  max_steps_per_episode: 100 
+  max_steps_per_episode: 500             # Taking into account the amount of skipping frames
   reward:
-    type: ["target"] #["neighbor","obstacles","target"]
+    type: ["target","neighbor"] #["neighbor","obstacles","target"]
     distances:          #rho parameters from paper
-      safe: 0.6           # m of radius
-      obs: 1.5            # m of allowed distance to get near the obstacle
-      goal: 0.1         # cm to state that the goal is achieved 
+      safe: 0.7           # m of radius
+      obs: 3.0            # m of allowed distance to get near the obstacle
+      goal: 0.45         # cm to state that the goal is achieved 
     weights:
       obs: 25
-      reach_goal: 75
-      goal: 8
-      neigh_collision: 10
+      reach_goal: 100
+      goal: 10
+      neigh_collision: 25
       ovlp: 3
       ovstrch: 5
     delta:
-      ovlp: 0.5         # cm allowed to get closer
+      ovlp: 0.7         # cm allowed to get closer
       ovstrch: 0.3      # cm allowed to get farther
     zeta:
       obs: 0.5          # decreasing constant
 
-  action_scaling: 50.0
+  action_scaling: 1.0
 
   scenario_name: "cloth_transport_target"
   neural_network_name: "pH-MARL"
@@ -32,32 +32,35 @@ rl:
  
   # Parameters obtained from https://github.com/EduardoSebastianRodriguez/phMARL/tree/main
   #setup actor network
-  communication_radius: 1.0      # communication radius of the agents
+  communication_radius: 3.0      # communication radius of the agents
 
   # Setup collector
-  total_frames: 10000           # total frames for training    4000000
+  total_frames: 12500           # total frames for training    4000000
   frames_per_batch: 1             # Time-length of a batch
-  init_random_frames: 50         # number of frames for which the policy is ignored before it is called 
+  init_random_frames: 100         # number of frames for which the policy is ignored before it is called 
+  frame_skipping: True
+  skipping_frames: 5            # number of environment simulation frames to run with the same action
+
 
   # Setup Loss Module
   gamma: 0.99                     # gamma value for the discounted reward
-  alpha_init: 5.0                 # initial alpha, weights the entropy regularization
+  alpha_init: 6.0                 # initial alpha, weights the entropy regularization
   min_alpha: 0.1                  # min alpha, weights the entropy regularization
-  max_alpha: 10.0                 # max alpha, weights the entropy regularization
-  lr_alpha: 9.7e-5                  # step size alpha adjustment
+  max_alpha: 12.0                 # max alpha, weights the entropy regularization
+  lr_alpha: 1e-5                  # step size alpha adjustment
   tau: 0.005
 
   # Setup optimizer
-  lr: 9.7e-4                        # learning rate for Adam optimizer 1e-4  
+  lr: 1e-4                        # learning rate for Adam optimizer 1e-4  
   # Setup replay buffer
   batch_size: 10000                # batch size 1024
-  max_size: 2500000               # max size of the replay buffer
+  max_size: 10000000               # max size of the replay buffer
 
   # Setup trainer
-  optim_steps_per_batch: 12        # Number of optimization steps per collection of data. 1
+  optim_steps_per_batch: 5        # Number of optimization steps per collection of data. 1
   clip_grad_norm: True           # If True, the gradients will be clipped based on the total norm of the model parameters."
                                   # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).")
-  clip_norm: 0.1                  # clips the gradients for a stable learning
+  clip_norm: 10.0                  # clips the gradients for a stable learning 0.1
   save_trainer_interval: 1000    # How often the trainer should be saved to disk. 10000
   
   reward_scaling: 1               #
@@ -70,3 +73,5 @@ rl:
   num_agents_eval: 4              # Number of agents for evaluation
   desired_frame: 1900000          # Frame from which restore the actor network for evaluation
   max_frames_eval: 400            # Max number of steps for the evaluation run
+  max_steps_per_episode_eval: 2000            # Max number of steps in simulation for the evaluation run
+

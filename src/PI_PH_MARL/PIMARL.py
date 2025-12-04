@@ -352,8 +352,8 @@ class PIMARL_qvalue(nn.Module):
         else:
             self.mlp = MLP(
                 in_channels=(self.observation_dim_per_agent + self.action_dim_per_agent) * self.na,
-                hidden_channels=[(self.observation_dim_per_agent + self.action_dim_per_agent) * 2 * self.na,
-                                 (self.observation_dim_per_agent + self.action_dim_per_agent) * self.na,
+                hidden_channels=[(self.observation_dim_per_agent + self.action_dim_per_agent) * 4 * self.na,
+                                 (self.observation_dim_per_agent + self.action_dim_per_agent) * 4 * self.na,
                                  (self.observation_dim_per_agent + self.action_dim_per_agent),
                                  1]
             ).to(self.device)
@@ -365,6 +365,8 @@ class PIMARL_qvalue(nn.Module):
         else:
             return self.mlp(torch.cat((observation.reshape([observation.shape[0], -1]),
                                        action.reshape([action.shape[0], -1])), dim=1))
+
+
 
 
 class Att_R(nn.Module):
@@ -457,11 +459,11 @@ class Att_R(nn.Module):
             x = self.mlp_in(x.reshape(-1, self.input_dim)).reshape(x.shape[0], self.na, -1)
 
             Q = self.activation_swish(
-                torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+                torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
             K = self.activation_swish(
-                torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bk_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+                torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
             V = self.activation_swish(
-                torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bv_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+                torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
 
             x = self.activation_swish(
                 torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
@@ -469,11 +471,11 @@ class Att_R(nn.Module):
             x = self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).reshape(x.shape[0], self.na, -1)
 
             Q = self.activation_swish(
-                torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+                torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
             K = self.activation_swish(
-                torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bk_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+                torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
             V = self.activation_swish(
-                torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bv_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+                torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
 
             x = self.activation_swish(
                 torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
@@ -593,11 +595,11 @@ class Att_J(nn.Module):
             x = self.mlp_in(x.reshape(-1, self.input_dim)).reshape(x.shape[0], self.na, -1)
 
             Q = self.activation_swish(
-                torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+                torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
             K = self.activation_swish(
-                torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bk_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+                torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
             V = self.activation_swish(
-                torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bv_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+                torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
 
             x = self.activation_swish(
                 torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
@@ -605,11 +607,11 @@ class Att_J(nn.Module):
             x = self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).reshape(x.shape[0], self.na, -1)
 
             Q = self.activation_swish(
-                torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+                torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
             K = self.activation_swish(
-                torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+                torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
             V = self.activation_swish(
-                torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bv_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+                torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
 
             x = self.activation_swish(
                 torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
@@ -689,28 +691,22 @@ class Att_H(nn.Module):
         x = self.mlp_in(x).unsqueeze(dim=1)
 
         Q = self.activation_swish(
-            torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
-            + self.Bq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+            torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
         K = self.activation_swish(
-            torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
-            + self.Bk_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+            torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
         V = self.activation_swish(
-            torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
-            + self.Bv_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+            torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
 
         x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
 
         x = self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).unsqueeze(dim=1)
 
         Q = self.activation_swish(
-            torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
-            + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+            torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
         K = self.activation_swish(
-            torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
-            + self.Bk_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+            torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
         V = self.activation_swish(
-            torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
-            + self.Bv_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+            torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
 
         x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
 
@@ -736,4 +732,382 @@ class Att_H(nn.Module):
         q = x[:, :4, :]
 
         return torch.bmm(q.transpose(1, 2), torch.bmm(M, q)).sum(2) + Mpp.sum(1).unsqueeze(1)
+
+
+
+
+
+
+
+
+
+# class Att_R(nn.Module):
+#     '''
+#       Attention for R
+#     '''
+
+#     def __init__(self, input_dim, output_dim, hidden_dim, na, scenario_name, device):
+#         super().__init__()
+
+#         self.device = device
+#         self.scenario_name = scenario_name
+#         self.activation_soft = nn.Softmax(dim=2)
+#         self.activation_softA = nn.Softmax(dim=1)
+#         self.activation_swish = nn.SiLU()
+#         self.activation_sigmo = nn.Sigmoid()
+#         self.activation_relu = nn.ReLU()
+#         self.activation_tanh = nn.Tanh()
+#         self.input_dim = input_dim
+#         self.output_dim = output_dim
+#         self.hidden_dim = hidden_dim
+#         self.na = na
+
+#         # Initialized to avoid unstable training
+#         self.Aq_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+#         self.Ak_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+#         self.Av_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+
+#         self.Aq_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+#         self.Ak_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+#         self.Av_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+
+#         self.Bq_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+#         self.Bk_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+#         self.Bv_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+
+#         self.Bq_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+#         self.Bk_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+#         self.Bv_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+
+#         self.mlp_in = MLP(
+#             input_dim,
+#             [2 * hidden_dim]
+#         ).to(device)
+
+#         self.mlp_hidden_4 = MLP(
+#             2 * hidden_dim,
+#             [hidden_dim]
+#         ).to(device)
+
+#         self.mlp_out = MLP(
+#             hidden_dim,
+#             [output_dim]
+#         ).to(device)
+
+#     def forward(self, x, laplacian, scenario_name):
+#         self.na = x.shape[1]
+
+#         if scenario_name == "simple_spread_food" or scenario_name == "grassland_vmas" or scenario_name == "adversarial_vmas":
+#             x = (self.mlp_in(x.reshape(-1, self.input_dim)).reshape(x.shape[0], self.na, -1) *
+#                  torch.kron(laplacian, torch.ones((1, 1, 2 * self.hidden_dim), device=self.device))
+#                  .reshape(x.shape[0], self.na, -1))
+
+#             Q = self.activation_swish(
+#                 torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
+#             K = self.activation_swish(
+#                 torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
+#             V = self.activation_swish(
+#                 torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
+
+#             x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#             x = (self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).reshape(x.shape[0], self.na, -1) *
+#                  torch.kron(laplacian, torch.ones((1, 1, self.hidden_dim), device=self.device))
+#                  .reshape(x.shape[0], self.na, -1))
+
+#             Q = self.activation_swish(
+#                 torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
+#             K = self.activation_swish(
+#                 torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
+#             V = self.activation_swish(
+#                 torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
+
+#             x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#             x = (self.mlp_out(x.reshape(-1, self.hidden_dim)).reshape(-1, self.na, self.output_dim) *
+#                  torch.kron(laplacian, torch.ones((1, 1, self.output_dim), device=self.device))
+#                  .reshape(x.shape[0], self.na, -1)).transpose(1, 2)
+#         else:
+#             x = self.mlp_in(x.reshape(-1, self.input_dim)).reshape(x.shape[0], self.na, -1)
+
+#             Q = self.activation_swish(
+#                 torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+#             K = self.activation_swish(
+#                 torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bk_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+#             V = self.activation_swish(
+#                 torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bv_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+
+#             x = self.activation_swish(
+#                 torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#             x = self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).reshape(x.shape[0], self.na, -1)
+
+#             Q = self.activation_swish(
+#                 torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+#             K = self.activation_swish(
+#                 torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bk_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+#             V = self.activation_swish(
+#                 torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bv_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+
+#             x = self.activation_swish(
+#                 torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#             x = self.mlp_out(x.reshape(-1, self.hidden_dim)).reshape(-1, self.na, self.output_dim).transpose(1, 2)
+
+#         batch = int(x.shape[0] / x.shape[2])
+
+#         R11 = x[:, 0:4, :].sum(1)
+#         R12 = x[:, 4:8, :].sum(1)
+#         R21 = x[:, 8:12, :].sum(1)
+#         R22 = x[:, 12:16, :].sum(1)
+#         R11 = R11.reshape(batch, self.na, self.na)
+#         R12 = R12.reshape(batch, self.na, self.na)
+#         R21 = R21.reshape(batch, self.na, self.na)
+#         R22 = R22.reshape(batch, self.na, self.na)
+#         R = torch.cat((torch.cat((R11, R21), dim=1), torch.cat((R12, R22), dim=1)), dim=2)
+#         R = R ** 2
+
+#         # Operations to ensure sparsity and positive semidefiniteness
+#         Rupper = R + R.transpose(1, 2)
+#         Rdiag = torch.clone(Rupper)
+#         Rdiag[:, range(self.na), range(self.na)] = torch.zeros(self.na, device=self.device)
+#         Rout = torch.eye(2 * self.na, device=self.device).unsqueeze(dim=0).repeat(batch, 1, 1) * Rupper
+#         R = Rout + torch.eye(2 * self.na, device=self.device).unsqueeze(dim=0).repeat(batch, 1, 1) * torch.sum(Rdiag, 2).unsqueeze(2) - Rdiag
+
+#         return torch.kron(R, torch.eye(2, device=self.device).unsqueeze(0))
+
+
+# class Att_J(nn.Module):
+#     '''
+#       Attention for J
+#     '''
+
+#     def __init__(self, input_dim, output_dim, hidden_dim, na, scenario_name, device):
+#         super().__init__()
+
+#         self.device = device
+#         self.scenario_name = scenario_name
+#         self.activation_soft = nn.Softmax(dim=2)
+#         self.activation_softA = nn.Softmax(dim=1)
+#         self.activation_swish = nn.SiLU()
+#         self.activation_sigmo = nn.Sigmoid()
+#         self.activation_relu = nn.ReLU()
+#         self.activation_tanh = nn.Tanh()
+#         self.input_dim = input_dim
+#         self.output_dim = output_dim
+#         self.hidden_dim = hidden_dim
+#         self.na = na
+
+#         # Initialized to avoid unstable training
+#         self.Aq_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+#         self.Ak_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+#         self.Av_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+
+#         self.Aq_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+#         self.Ak_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+#         self.Av_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+
+#         self.Bq_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+#         self.Bk_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+#         self.Bv_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+
+#         self.Bq_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+#         self.Bk_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+#         self.Bv_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+
+#         self.mlp_in = MLP(
+#             input_dim,
+#             [2 * hidden_dim]
+#         ).to(device)
+
+#         self.mlp_hidden_4 = MLP(
+#             2 * hidden_dim,
+#             [hidden_dim]
+#         ).to(device)
+
+#         self.mlp_out = MLP(
+#             hidden_dim,
+#             [output_dim]
+#         ).to(device)
+
+#     def forward(self, x, laplacian, scenario_name):
+#         self.na = x.shape[1]
+
+#         if scenario_name == "simple_spread_food" or scenario_name == "grassland_vmas" or scenario_name == "adversarial_vmas":
+#             x = (self.mlp_in(x.reshape(-1, self.input_dim)).reshape(x.shape[0], self.na, -1) *
+#                  torch.kron(laplacian, torch.ones((1, 1, 2 * self.hidden_dim), device=self.device))
+#                  .reshape(x.shape[0], self.na, -1))
+
+#             Q = self.activation_swish(
+#                 torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
+#             K = self.activation_swish(
+#                 torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
+#             V = self.activation_swish(
+#                 torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
+
+#             x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#             x = (self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).reshape(x.shape[0], self.na, -1) *
+#                  torch.kron(laplacian, torch.ones((1, 1, self.hidden_dim), device=self.device))
+#                  .reshape(x.shape[0], self.na, -1))
+
+#             Q = self.activation_swish(
+#                 torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
+#             K = self.activation_swish(
+#                 torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))).transpose(1, 2)
+#             V = self.activation_swish(
+#                 torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)))
+
+#             x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#             x = (self.mlp_out(x.reshape(-1, self.hidden_dim)).reshape(-1, self.na, self.output_dim) *
+#                  torch.kron(laplacian, torch.ones((1, 1, self.output_dim), device=self.device))
+#                  .reshape(x.shape[0], self.na, -1)).transpose(1, 2)
+#         else:
+#             x = self.mlp_in(x.reshape(-1, self.input_dim)).reshape(x.shape[0], self.na, -1)
+
+#             Q = self.activation_swish(
+#                 torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+#             K = self.activation_swish(
+#                 torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bk_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+#             V = self.activation_swish(
+#                 torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bv_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+
+#             x = self.activation_swish(
+#                 torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#             x = self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).reshape(x.shape[0], self.na, -1)
+
+#             Q = self.activation_swish(
+#                 torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+#             K = self.activation_swish(
+#                 torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+#             V = self.activation_swish(
+#                 torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2)) + self.Bv_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+
+#             x = self.activation_swish(
+#                 torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#             x = self.mlp_out(x.reshape(-1, self.hidden_dim)).reshape(-1, self.na, self.output_dim).transpose(1, 2)
+
+#         # Reshape, kronecker and post-processing to ensure skew-symmetry
+#         batch = int(x.shape[0] / x.shape[2])
+
+#         J11 = torch.zeros((batch, self.na, self.na), device=self.device)
+#         J22 = torch.zeros((batch, self.na, self.na), device=self.device)
+#         j12 = x.sum(1).sum(1).reshape(batch, self.na)
+#         j21 = -torch.clone(j12)
+#         J12 = torch.zeros((batch, self.na, self.na), device=self.device)
+#         J21 = torch.zeros((batch, self.na, self.na), device=self.device)
+#         J12[:, range(self.na), range(self.na)] = j12
+#         J21[:, range(self.na), range(self.na)] = j21
+#         J = torch.cat((torch.cat((J11, J21), dim=1), torch.cat((J12, J22), dim=1)), dim=2)
+
+#         return torch.kron(J, torch.eye(2, device=self.device).unsqueeze(0))
+
+
+# class Att_H(nn.Module):
+#     '''
+#       Attention for H
+#     '''
+
+#     def __init__(self, input_dim, output_dim, hidden_dim, na, device):
+#         super().__init__()
+
+#         self.device = device
+#         self.activation_soft = nn.Softmax(dim=2)
+#         self.activation_softA = nn.Softmax(dim=1)
+#         self.activation_swish = nn.SiLU()
+#         self.activation_sigmo = nn.Sigmoid()
+#         self.activation_relu = nn.ReLU()
+#         self.activation_tanh = nn.Tanh()
+#         self.input_dim = input_dim
+#         self.output_dim = output_dim
+#         self.hidden_dim = hidden_dim
+#         self.na = na
+
+#         # Initialized to avoid unstable training
+#         self.Aq_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+#         self.Ak_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+#         self.Av_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 2 * self.hidden_dim))
+
+#         self.Aq_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+#         self.Ak_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+#         self.Av_7 = nn.Parameter(torch.randn(self.hidden_dim, self.hidden_dim))
+
+#         self.Bq_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+#         self.Bk_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+#         self.Bv_4 = nn.Parameter(torch.randn(2 * self.hidden_dim, 1))
+
+#         self.Bq_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+#         self.Bk_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+#         self.Bv_7 = nn.Parameter(torch.randn(self.hidden_dim, 1))
+
+#         self.mlp_in = MLP(
+#             input_dim,
+#             [2 * hidden_dim]
+#         ).to(device)
+
+#         self.mlp_hidden_4 = MLP(
+#             2 * hidden_dim,
+#             [hidden_dim]
+#         ).to(device)
+
+#         self.mlp_out = MLP(
+#             hidden_dim,
+#             [output_dim]
+#         ).to(device)
+
+#     def forward(self, x, na):
+#         self.na = na
+#         x = self.mlp_in(x).unsqueeze(dim=1)
+
+#         Q = self.activation_swish(
+#             torch.bmm(self.Aq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+#             + self.Bq_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+#         K = self.activation_swish(
+#             torch.bmm(self.Ak_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+#             + self.Bk_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+#         V = self.activation_swish(
+#             torch.bmm(self.Av_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+#             + self.Bv_4.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+
+#         x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#         x = self.mlp_hidden_4(x.reshape(-1, 2 * self.hidden_dim)).unsqueeze(dim=1)
+
+#         Q = self.activation_swish(
+#             torch.bmm(self.Aq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+#             + self.Bq_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+#         K = self.activation_swish(
+#             torch.bmm(self.Ak_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+#             + self.Bk_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1)).transpose(1, 2)
+#         V = self.activation_swish(
+#             torch.bmm(self.Av_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1), x.transpose(1, 2))
+#             + self.Bv_7.unsqueeze(dim=0).repeat(x.shape[0], 1, 1))
+
+#         x = self.activation_swish(torch.bmm(self.activation_soft(torch.bmm(Q, K)).to(torch.float32), V).transpose(1, 2))
+
+#         x = self.mlp_out(x.reshape(-1, self.hidden_dim)).unsqueeze(dim=1).transpose(1, 2)
+
+#         # Reshape, kronecker and post-processing
+#         l = 2
+#         M11 = torch.kron((x[:, 0:5, :] ** 2).sum(1), torch.ones(1, 2, device=self.device))
+#         M12 = torch.kron((x[:, 5:10, :] ** 2).sum(1), torch.ones(1, 2, device=self.device))
+#         M21 = torch.kron((x[:, 10:15, :] ** 2).sum(1), torch.ones(1, 2, device=self.device))
+#         M22 = torch.kron((x[:, 15:20, :] ** 2).sum(1), torch.ones(1, 2, device=self.device))
+#         Mpp = (x[:, 20:25, :] ** 2).sum(1)
+#         Mupper11 = torch.zeros([x.shape[0], l, l], device=self.device)
+#         Mupper12 = torch.zeros([x.shape[0], l, l], device=self.device)
+#         Mupper21 = torch.zeros([x.shape[0], l, l], device=self.device)
+#         Mupper22 = torch.zeros([x.shape[0], l, l], device=self.device)
+#         Mupper11[:, range(l), range(l)] = M11
+#         Mupper12[:, range(l), range(l)] = M12
+#         Mupper21[:, range(l), range(l)] = M21
+#         Mupper22[:, range(l), range(l)] = M22
+
+#         M = torch.cat((torch.cat((Mupper11, Mupper21), dim=1), torch.cat((Mupper12, Mupper22), dim=1)), dim=2)
+#         q = x[:, :4, :]
+
+#         return torch.bmm(q.transpose(1, 2), torch.bmm(M, q)).sum(2) + Mpp.sum(1).unsqueeze(1)
 
