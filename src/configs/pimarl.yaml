@@ -2,7 +2,7 @@ rl:
   n_actions: 2                           # Number of actions per agent
   n_states: 13                           # Number of states per agent
   n_agents: 4                            # Number of agents per environment
-  n_env: 5                            # Number of environments for training 
+  n_env: 5000                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
   max_steps_per_episode: 500             # Taking into account the amount of skipping frames
   reward:
@@ -28,7 +28,7 @@ rl:
 
   scenario_name: "cloth_transport_target"
   neural_network_name: "pH-MARL"
-  log_frames:  100               # Total number of frames before it logs again
+  log_frames:  500               # Total number of frames before it logs again
  
   # Parameters obtained from https://github.com/EduardoSebastianRodriguez/phMARL/tree/main
   #setup actor network
@@ -44,7 +44,7 @@ rl:
 
   # Setup Loss Module
   gamma: 0.99                     # gamma value for the discounted reward
-  alpha_init: 5.0                 # initial alpha, weights the entropy regularization
+  alpha_init: 5                 # initial alpha, weights the entropy regularization
   min_alpha: 0.1                  # min alpha, weights the entropy regularization
   max_alpha: 10.0                 # max alpha, weights the entropy regularization
   lr_alpha: 1e-5                  # step size alpha adjustment
@@ -57,17 +57,17 @@ rl:
   max_size: 10000000               # max size of the replay buffer
 
   # Setup trainer
-  optim_steps_per_batch: 5        # Number of optimization steps per collection of data. 1
+  optim_steps_per_batch: 3        # Number of optimization steps per collection of data. 1
   clip_grad_norm: True           # If True, the gradients will be clipped based on the total norm of the model parameters."
                                   # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).")
   clip_norm: 1.0                  # clips the gradients for a stable learning 0.1
-  save_trainer_interval: 10000    # How often the trainer should be saved to disk. 10000
+  save_trainer_interval: 1000    # How often the trainer should be saved to disk. 10000
   
   reward_scaling: 1               #
 
   # others
   num_test_episodes: 10           # Number of tests in evaluation
-  evaluation_interval: 10000      # Total number of frames between two testing runs 10000
+  evaluation_interval: 2500      # Total number of frames between two testing runs 10000
 
   # Evaluation
   num_agents_eval: 4              # Number of agents for evaluation

@@ -414,152 +414,175 @@ class TrajectoryRecorder:
         self._all_rover_positions_history.clear()
         self.logger.info("Trajectory history cleared.")
 
-  
 
 class MovingAverageReward:
-    """
-    Calculates the moving average reward for N environments simultaneously.
-    Rewards are stored as tensors of shape (N, 1) or (N,).
-    """
-    def __init__(self, num_envs: int, window_size: int = 100, device: str = "cpu"):
-        # The number of environments being tracked
-        self.num_envs = num_envs
+    def __init__(self, window_size=100, device="cpu"):
         self.window_size = window_size
-        self.device = device
-        
-        # Stores tensors of shape (N_envs,) or (N_envs, 1)
-        # Each element in the deque is a timestep's worth of rewards for all environments.
         self.rewards = deque(maxlen=window_size)
-        
-        # Tensors to track sums for mean and variance calculation
-        self._current_sum = torch.zeros(self.num_envs, device=self.device)
-        self._current_sum_sq = torch.zeros(self.num_envs, device=self.device) 
-        self._count = 0
+        self.device = device
 
-# ---
-
-    def add_reward(self, reward: torch.Tensor):
+    def add_reward(self, reward):
         """
-        Add a new reward tensor of shape (N_envs,) or (N_envs, 1) 
-        and updates the moving average.
+        Add a new reward and update the moving average.
         """
         if not torch.is_tensor(reward):
             reward = torch.tensor(reward, dtype=torch.float32, device=self.device)
-        
-        # Normalize shape
-        if reward.ndim > 1:
-            reward = reward.squeeze()
-        if reward.shape != (self.num_envs,):
-             raise ValueError(f"Reward shape must be ({self.num_envs},), but got {reward.shape}")
-        
-        # Value to be subtracted if deque is full
-        oldest_reward = None
-        
-        if len(self.rewards) == self.window_size:
-            oldest_reward = self.rewards[0]
-            # When full, popleft happens implicitly, so we must manually subtract oldest values
-            self._current_sum -= oldest_reward
-            self._current_sum_sq -= oldest_reward ** 2 # Subtract oldest squared value
-
         self.rewards.append(reward)
-        self._current_sum += reward
-        self._current_sum_sq += reward ** 2 # Add the new squared value
-        
-        # Only increment count until window_size is reached
-        if self._count < self.window_size:
-            self._count += 1
-# ---
 
-    def get_average(self) -> torch.Tensor:
+    def get_average(self):
         """
-        Get the current moving average. Returns a tensor of shape (N_envs,).
-        Each element is the average reward for that specific environment.
+        Get the current moving average of the stored rewards.
         """
-        if self._count == 0:
-            return torch.zeros(self.num_envs, device=self.device)
-        
-        # The average is calculated by dividing the total sum by the number of timesteps.
-        return self._current_sum / self._count
-
-# ---
-
-    def get_std_dev(self) -> torch.Tensor:
-            """
-            Returns the standard deviation as a tensor of shape (N_envs,).
-            Uses Welford's algorithm principle (via variance formula) for a rolling calculation.
-            """
-            if self._count < 2:
-                # Need at least two samples to calculate a standard deviation
-                return torch.zeros(self.num_envs, device=self.device)
-            
-            # Calculate Mean (E[X])
-            mean = self.get_average()
-            
-            # Calculate Variance (Var[X] = E[X^2] - (E[X])^2)
-            # E[X^2] = sum_sq / N
-            expected_x_sq = self._current_sum_sq / self._count
-            
-            # (E[X])^2 = mean^2
-            mean_sq = mean ** 2
-            
-            # Variance calculation
-            variance = expected_x_sq - mean_sq
-            
-            # Clamp variance at zero to prevent numerical errors leading to negative values
-            # (which can happen with floating-point arithmetic).
-            variance = torch.clamp(variance, min=0.0) 
-            
-            # Standard Deviation is the square root of the Variance
-            std_dev = torch.sqrt(variance)
-            
-            return std_dev
-
-# ---
-
-    def get_global_average(self) -> torch.Tensor:
-        """
-        Get the average reward across ALL environments in the window.
-        Returns a single scalar tensor.
-        """
-        if self._count == 0:
+        if not self.rewards:
             return torch.tensor(0.0, device=self.device)
-            
-        # 1. Sum across all environments (dim=0)
-        total_sum_across_envs = torch.sum(self._current_sum)
-        
-        # 2. Divide by total number of recorded values (N_envs * count)
-        total_count = self._count * self.num_envs
-        return total_sum_across_envs / total_count
+        return torch.mean(torch.stack(list(self.rewards)))
 
-    def get_global_std_dev(self) -> torch.Tensor:
-        """
-        🆕 Returns the standard deviation across ALL recorded rewards (N_envs * window_size).
-        """
-        # Minimum count check: We need at least two rewards total for variance calculation.
-        total_count = self._count * self.num_envs
-        if total_count < 2:
-            return torch.tensor(0.0, device=self.device)
+
+
+# class MovingAverageReward:
+#     """
+#     Calculates the moving average reward for N environments simultaneously.
+#     Rewards are stored as tensors of shape (N, 1) or (N,).
+#     """
+#     def __init__(self, num_envs: int, window_size: int = 100, device: str = "cpu"):
+#         # The number of environments being tracked
+#         self.num_envs = num_envs
+#         self.window_size = window_size
+#         self.device = device
         
-        # 1. Calculate the total sums across the entire window (E * T rewards)
-        total_sum = torch.sum(self._current_sum)
-        total_sum_sq = torch.sum(self._current_sum_sq)
+#         # Stores tensors of shape (N_envs,) or (N_envs, 1)
+#         # Each element in the deque is a timestep's worth of rewards for all environments.
+#         self.rewards = deque(maxlen=window_size)
         
-        # 2. Calculate the Global Mean (E[X])
-        # This is the same as the result of get_global_average
-        global_mean = total_sum / total_count
+#         # Tensors to track sums for mean and variance calculation
+#         self._current_sum = torch.zeros(self.num_envs, device=self.device)
+#         self._current_sum_sq = torch.zeros(self.num_envs, device=self.device) 
+#         self._count = 0
+
+# # ---
+
+#     def add_reward(self, reward: torch.Tensor):
+#         """
+#         Add a new reward tensor of shape (N_envs,) or (N_envs, 1) 
+#         and updates the moving average.
+#         """
+#         if not torch.is_tensor(reward):
+#             reward = torch.tensor(reward, dtype=torch.float32, device=self.device)
         
-        # 3. Calculate Global Variance (Var[X] = E[X^2] - (E[X])^2)
+#         # Normalize shape
+#         if reward.ndim > 1:
+#             reward = reward.squeeze()
+#         if reward.shape != (self.num_envs,):
+#              raise ValueError(f"Reward shape must be ({self.num_envs},), but got {reward.shape}")
         
-        # E[X^2] = total_sum_sq / total_count
-        expected_x_sq = total_sum_sq / total_count
+#         # Value to be subtracted if deque is full
+#         oldest_reward = None
         
-        # (E[X])^2 = global_mean^2
-        mean_sq = global_mean ** 2
+#         if len(self.rewards) == self.window_size:
+#             oldest_reward = self.rewards[0]
+#             # When full, popleft happens implicitly, so we must manually subtract oldest values
+#             self._current_sum -= oldest_reward
+#             self._current_sum_sq -= oldest_reward ** 2 # Subtract oldest squared value
+
+#         self.rewards.append(reward)
+#         self._current_sum += reward
+#         self._current_sum_sq += reward ** 2 # Add the new squared value
         
-        global_variance = expected_x_sq - mean_sq
+#         # Only increment count until window_size is reached
+#         if self._count < self.window_size:
+#             self._count += 1
+# # ---
+
+#     def get_average(self) -> torch.Tensor:
+#         """
+#         Get the current moving average. Returns a tensor of shape (N_envs,).
+#         Each element is the average reward for that specific environment.
+#         """
+#         if self._count == 0:
+#             return torch.zeros(self.num_envs, device=self.device)
         
-        # 4. Standard Deviation
-        global_variance = torch.clamp(global_variance, min=0.0) 
-        global_std_dev = torch.sqrt(global_variance)
+#         # The average is calculated by dividing the total sum by the number of timesteps.
+#         return self._current_sum / self._count
+
+# # ---
+
+#     def get_std_dev(self) -> torch.Tensor:
+#             """
+#             Returns the standard deviation as a tensor of shape (N_envs,).
+#             Uses Welford's algorithm principle (via variance formula) for a rolling calculation.
+#             """
+#             if self._count < 2:
+#                 # Need at least two samples to calculate a standard deviation
+#                 return torch.zeros(self.num_envs, device=self.device)
+            
+#             # Calculate Mean (E[X])
+#             mean = self.get_average()
+            
+#             # Calculate Variance (Var[X] = E[X^2] - (E[X])^2)
+#             # E[X^2] = sum_sq / N
+#             expected_x_sq = self._current_sum_sq / self._count
+            
+#             # (E[X])^2 = mean^2
+#             mean_sq = mean ** 2
+            
+#             # Variance calculation
+#             variance = expected_x_sq - mean_sq
+            
+#             # Clamp variance at zero to prevent numerical errors leading to negative values
+#             # (which can happen with floating-point arithmetic).
+#             variance = torch.clamp(variance, min=0.0) 
+            
+#             # Standard Deviation is the square root of the Variance
+#             std_dev = torch.sqrt(variance)
+            
+#             return std_dev
+
+# # ---
+
+#     def get_global_average(self) -> torch.Tensor:
+#         """
+#         Get the average reward across ALL environments in the window.
+#         Returns a single scalar tensor.
+#         """
+#         if self._count == 0:
+#             return torch.tensor(0.0, device=self.device)
+            
+#         # 1. Sum across all environments (dim=0)
+#         total_sum_across_envs = torch.sum(self._current_sum)
         
-        return global_std_dev
+#         # 2. Divide by total number of recorded values (N_envs * count)
+#         total_count = self._count * self.num_envs
+#         return total_sum_across_envs / total_count
+
+#     def get_global_std_dev(self) -> torch.Tensor:
+#         """
+#         🆕 Returns the standard deviation across ALL recorded rewards (N_envs * window_size).
+#         """
+#         # Minimum count check: We need at least two rewards total for variance calculation.
+#         total_count = self._count * self.num_envs
+#         if total_count < 2:
+#             return torch.tensor(0.0, device=self.device)
+        
+#         # 1. Calculate the total sums across the entire window (E * T rewards)
+#         total_sum = torch.sum(self._current_sum)
+#         total_sum_sq = torch.sum(self._current_sum_sq)
+        
+#         # 2. Calculate the Global Mean (E[X])
+#         # This is the same as the result of get_global_average
+#         global_mean = total_sum / total_count
+        
+#         # 3. Calculate Global Variance (Var[X] = E[X^2] - (E[X])^2)
+        
+#         # E[X^2] = total_sum_sq / total_count
+#         expected_x_sq = total_sum_sq / total_count
+        
+#         # (E[X])^2 = global_mean^2
+#         mean_sq = global_mean ** 2
+        
+#         global_variance = expected_x_sq - mean_sq
+        
+#         # 4. Standard Deviation
+#         global_variance = torch.clamp(global_variance, min=0.0) 
+#         global_std_dev = torch.sqrt(global_variance)
+        
+#         return global_std_dev

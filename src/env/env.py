@@ -150,7 +150,7 @@ class ClothTransportEnv:
         self.extras["episode"]["total_avg_return"] = (torch.mean(self.episode_return[envs_idx]).item() / self.rl_cfg["max_steps_per_episode"])
         self.extras["episode"]["total_avg_per_agent_return"] = (torch.mean(self.episode_return_per_agent[envs_idx]).item() / self.rl_cfg["max_steps_per_episode"])
         for key in self.episode_sums.keys():
-            self.extras["episode"]["total_avg_rew" + key] = (
+            self.extras["episode"]["total_avg_rew_" + key] = (
                 torch.mean(self.episode_sums[key][envs_idx]).item() / self.rl_cfg["max_steps_per_episode"]
             )
             self.episode_sums[key][envs_idx] = 0.0

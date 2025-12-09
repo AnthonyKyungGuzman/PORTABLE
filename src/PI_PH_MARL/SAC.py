@@ -3,7 +3,7 @@ import torch
 import numpy as np
 import os
 from torch.autograd import Variable
-from PI_PH_MARL.PIMARL import PIMARL_actor, PIMARL_qvalue
+from PI_PH_MARL.PIMARL import PIMARL_actor, PIMARL_qvalue, check_nan
 from PI_PH_MARL.reinforcement_functions import ReplayBuffer
 
 
@@ -213,12 +213,22 @@ class SAC():
 
                 # Randomly sample a batch of transitions according to the prioritized replay buffer
                 b_obs, b_actions, b_rews, b_next_obs, b_dones = self.replay_buffer.sample(self.rl_cfg['batch_size'])
+                # check_nan(b_obs, "b_obs_sample")
+                # check_nan(b_actions, "b_actions_sample")
+                # check_nan(b_rews, "b_rews_sample")
+                # check_nan(b_next_obs, "b_next_obs_sample")
+                # check_nan(b_dones, "b_dones_sample")
+     
 
                 # Compute targets for the Q functions and update Q-functions by one step gradient descent
                 loss_q_value_1, loss_q_value_2 = self._train_Q_functions(b_obs,b_actions,b_next_obs,b_rews,b_dones)
+                # check_nan(loss_q_value_1, "loss_q_value_1_train")
+                # check_nan(loss_q_value_2, "loss_q_value_2_train")
 
                 # Update policy by one step gradient descent
                 log_probs, loss_policy = self._train_actor(b_obs)
+                # check_nan(log_probs, "log_probs_train")
+                # check_nan(loss_policy, "loss_policy_train")
 
                 # Update SAC temperature
                 self._train_alpha(log_probs)
@@ -249,6 +259,12 @@ class SAC():
         q_value_2 = self.q_value_net_2(b_obs, actions).flatten()
         loss_policy = (self.sac_config["alpha"] * log_probs - torch.minimum(q_value_1, q_value_2)).mean()
 
+        # check_nan(actions, "actions_actor")
+        # check_nan(log_probs, "log_probs_actor")
+        # check_nan(q_value_1, "q_value_1_actor")
+        # check_nan(q_value_2, "q_value_2_actor")
+        # check_nan(loss_policy, "loss_policy_actor")
+
         self.optimizer_policy.zero_grad()
 
         loss_policy.backward()
@@ -277,6 +293,18 @@ class SAC():
         loss_q_value_2 = (q_value_2 - b_target).pow(2).mean()
         loss_q_value = loss_q_value_1 + loss_q_value_2
 
+
+        # check_nan(actions, "actions_Q")
+        # check_nan(log_probs, "log_probs_Q")
+        # check_nan(q_value_target_1, "q_value_target_1_Q")
+        # check_nan(q_value_target_2, "q_value_target_2_Q")
+        # check_nan(b_target, "b_target_Q")
+        # check_nan(q_value_1, "q_value_1_Q")
+        # check_nan(q_value_2, "q_value_2_Q")
+        # check_nan(loss_q_value_1, "loss_q_value_1_Q")
+        # check_nan(loss_q_value_2, "loss_q_value_2_Q")
+
+
         self.optimizer_q_value.zero_grad()
 
         loss_q_value.backward()
@@ -294,6 +322,9 @@ class SAC():
         log_probs_alpha = Variable(log_probs.data, requires_grad=True)
 
         alpha_loss = (self.sac_config["alpha"] * (-log_probs_alpha - self.sac_config["target_entropy"])).mean()
+
+        # check_nan(log_probs_alpha, "log_probs_alpha")
+        # check_nan(alpha_loss,"alpha_loss_alpha")
 
         self.optimizer_alpha.zero_grad()
 
