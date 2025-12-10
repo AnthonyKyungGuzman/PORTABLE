@@ -382,7 +382,7 @@ class SAC():
                                dones.detach().cpu().numpy())
 
         rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2  = self.train()
-        self._display_metrics(rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2)
+        # self._display_metrics(rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2)
         self.loss_policy = loss_policy
         self.loss_q_value_1 = loss_q_value_1
         self.loss_q_value_2 = loss_q_value_2

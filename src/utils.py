@@ -159,7 +159,7 @@ class TrajectoryRecorder:
             )
         # Detach and store on CPU
         self._goal_pos = goal_pos.cpu().detach()
-        self.logger.info("Goal positions set successfully.")
+        # self.logger.info("Goal positions set successfully.")
 
     def set_obstacles(self, obstacle_pos: torch.Tensor, obstacle_radii: torch.Tensor):
         """
@@ -180,7 +180,7 @@ class TrajectoryRecorder:
         # Detach and store on CPU
         self._obstacle_pos = obstacle_pos.cpu().detach()
         self._obstacle_radii = obstacle_radii.cpu().detach()
-        self.logger.info(f"Obstacle data set: {obstacle_pos.shape[1]} obstacles recorded.")
+        # self.logger.info(f"Obstacle data set: {obstacle_pos.shape[1]} obstacles recorded.")
 
     def record_step(self, current_rover_positions: torch.Tensor):
         """
@@ -220,7 +220,7 @@ class TrajectoryRecorder:
         for t in range(len(self._all_rover_positions_history)):
             self._all_rover_positions_history[t][env_idx, :, :] = torch.nan
             
-        self.logger.info(f"Trajectory data cleared for Environment {env_idx}.")
+        # self.logger.info(f"Trajectory data cleared for Environment {env_idx}.")
     
     def _generate_mesh_topology(self):
         topology = []
@@ -241,7 +241,7 @@ class TrajectoryRecorder:
             if len(link) != 2 or link[0] >= self.num_rovers or link[1] >= self.num_rovers:
                  raise ValueError("Every joint should be a tuple of 2 valid indexes of the rover.")
         self._mesh_topology = topology
-        self.logger.info(f"Mesh topology stablished with {len(topology)} joints.")
+        # self.logger.info(f"Mesh topology stablished with {len(topology)} joints.")
     
 
     def plot_trajectories(
@@ -353,7 +353,7 @@ class TrajectoryRecorder:
         if self.save_path:
             file_name = self._get_plots_output_path(env_idx, file_name)
             fig.savefig(file_name, bbox_inches='tight', dpi=300)
-            self.logger.info(f"Plot saved successfully to: {self.save_path}")
+            # self.logger.info(f"Plot saved successfully to: {self.save_path}")
 
         if show_plot:
             plt.show()
@@ -402,7 +402,7 @@ class TrajectoryRecorder:
         # 2. Save the sliced tensor based on the requested format
         if format == 'npy':
             np.save(filename, env_data_to_save.numpy())
-            self.logger.info(f"Trajectory data for Environment {env_idx} saved to {filename} (NumPy format).")
+            # self.logger.info(f"Trajectory data for Environment {env_idx} saved to {filename} (NumPy format).")
         elif format == 'pt':
             torch.save(env_data_to_save, filename)
             self.logger.info(f"Trajectory data for Environment {env_idx} saved to {filename} (PyTorch format).")
@@ -412,7 +412,7 @@ class TrajectoryRecorder:
     def clear_data(self):
         """Clears all recorded trajectory data, preparing for a new recording."""
         self._all_rover_positions_history.clear()
-        self.logger.info("Trajectory history cleared.")
+        # self.logger.info("Trajectory history cleared.")
 
 
 class MovingAverageReward:

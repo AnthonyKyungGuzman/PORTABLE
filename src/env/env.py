@@ -39,7 +39,7 @@ class ClothTransportEnv:
 
         self.dt = self.env_cfg['dt']
         episode_length = self.rl_cfg["max_steps_per_episode_eval"] if self.eval_mode else  self.rl_cfg["max_steps_per_episode"]
-        self.max_episode_length = math.ceil(episode_length / self.dt) # max lenght in step of the simulation
+        self.max_episode_length = episode_length #math.ceil(episode_length / self.dt) # max lenght in step of the simulation
 
         # create scene
         self.scene = gs.Scene(
@@ -60,8 +60,6 @@ class ClothTransportEnv:
             ),
             show_viewer=show_viewer,
         )
-
-        
         
         self._add_camera()
         self._add_scene_entities()
@@ -86,6 +84,7 @@ class ClothTransportEnv:
         self.init_goal_distance_buf = torch.zeros((self.num_envs,self.num_agents,1), device=gs.device, dtype=gs.tc_float)
         self.init_tracers_relative_distance_buf = torch.zeros((self.num_envs,self.num_agents, self.num_agents), device=gs.device, dtype=gs.tc_float)
         self.init_obstacles_distance_buf = torch.zeros((self.num_envs, self.num_agents, self.num_obstacles), device=gs.device, dtype=gs.tc_float) #TODO: fix this
+        self.previous_goal_distance = torch.zeros((self.num_envs,self.num_agents,1), device=gs.device, dtype=gs.tc_float)
         self.reward_ovlp_distance = torch.zeros((self.num_envs, self.num_agents, self.num_agents), device=gs.device, dtype=gs.tc_float)
         self.reward_ovstrch_distance = torch.zeros((self.num_envs, self.num_agents, self.num_agents), device=gs.device, dtype=gs.tc_float)
 
@@ -139,6 +138,7 @@ class ClothTransportEnv:
         self._resample_target(envs_idx)
         self._repositon_obstacle_entities(envs_idx)
         self.init_goal_distance_buf[envs_idx] = self._get_tracer_2_feature_distance(self.commands,env_idx=envs_idx, mode='2d')
+        self.previous_goal_distance[envs_idx] = self._get_tracer_2_feature_distance(self.commands,env_idx=envs_idx, mode='2d')
         self.init_tracers_relative_distance_buf[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d')
         self.init_obstacles_distance_buf[envs_idx] = self._get_tracer_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True, env_idx=envs_idx)
         self.reward_ovlp_distance[envs_idx] = self.tracer_mngr.get_tracer_2_tracer_distance(env_idx=envs_idx, mode='2d') - self.reward_cfg["delta"]["ovlp"]
@@ -147,11 +147,11 @@ class ClothTransportEnv:
         self.episode_length_buf[envs_idx] = 0     
 
         self.extras["episode"] = {}
-        self.extras["episode"]["total_avg_return"] = (torch.mean(self.episode_return[envs_idx]).item() / self.rl_cfg["max_steps_per_episode"])
-        self.extras["episode"]["total_avg_per_agent_return"] = (torch.mean(self.episode_return_per_agent[envs_idx]).item() / self.rl_cfg["max_steps_per_episode"])
+        self.extras["episode"]["total_avg_return"] = (torch.mean(self.episode_return[envs_idx]).item()) #/ self.rl_cfg["max_steps_per_episode"])
+        self.extras["episode"]["total_avg_per_agent_return"] = (torch.mean(self.episode_return_per_agent[envs_idx]).item()) #/ self.rl_cfg["max_steps_per_episode"])
         for key in self.episode_sums.keys():
             self.extras["episode"]["total_avg_rew_" + key] = (
-                torch.mean(self.episode_sums[key][envs_idx]).item() / self.rl_cfg["max_steps_per_episode"]
+                torch.mean(self.episode_sums[key][envs_idx]).item() #/ self.rl_cfg["max_steps_per_episode"]
             )
             self.episode_sums[key][envs_idx] = 0.0
 
@@ -163,6 +163,7 @@ class ClothTransportEnv:
         total_reward = torch.zeros_like(self.episode_return_per_agent) # N_envs x N_agents
         reset_envs_idx = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         active_envs_mask = torch.ones(self.num_envs, dtype=torch.bool, device=self.device)
+        current_reset_idx = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
 
         envs_states = torch.zeros((self.num_envs,self.num_agents,self.num_states), dtype=gs.tc_float, device=self.device)
         
@@ -171,6 +172,8 @@ class ClothTransportEnv:
         K = self.rl_cfg["skipping_frames"] if self.rl_cfg["frame_skipping"] else 1
 
         for _ in range(K):
+
+            self.episode_length_buf[~current_reset_idx] += 1
 
             if self.env_cfg["visualize_target"]:
                 self.target.set_pos(self.commands, zero_velocity=True)
@@ -191,13 +194,11 @@ class ClothTransportEnv:
             total_reward[active_envs_mask] += rewards[active_envs_mask]
             envs_states[active_envs_mask] = self._get_states()[active_envs_mask]
 
-            timeout_envs_idx = (self.episode_length_buf > self.max_episode_length)
+            timeout_envs_idx = (self.episode_length_buf >= self.max_episode_length)
             
             current_reset_idx = collision_envs_idx | dones_envs_idx | timeout_envs_idx
                 
             reset_envs_idx = reset_envs_idx | current_reset_idx
-
-            self.episode_length_buf[~current_reset_idx] += 1
 
             active_envs_mask = active_envs_mask & (~current_reset_idx)
             
@@ -419,15 +420,28 @@ class ClothTransportEnv:
             mask_x_inside = (rand_x >= -H_x) & (rand_x <= H_x)
             mask_y_inside = (rand_y >= -H_y) & (rand_y <= H_y)
 
+            mask_inside = mask_x_inside & mask_y_inside
+
             random_signs_x = (2 * torch.randint(low=0, high=2, size=(num_candidates, 1), device=gs.device) - 1).to(gs.tc_float)
             random_signs_y = (2 * torch.randint(low=0, high=2, size=(num_candidates, 1), device=gs.device) - 1).to(gs.tc_float)
 
-            rand_x_outside= torch.abs(rand_x[mask_x_inside]) + torch.rand((num_candidates,1), device=gs.device, dtype=gs.tc_float)[mask_x_inside] + SHIFT_X
-            rand_y_outside= torch.abs(rand_y[mask_y_inside]) + torch.rand((num_candidates,1), device=gs.device, dtype=gs.tc_float)[mask_y_inside] + SHIFT_Y
+            random_shift_x = torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device)
+            random_shift_y = torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device)
 
-            rand_x[mask_x_inside] = rand_x_outside * random_signs_x[mask_x_inside]
-            rand_y[mask_y_inside] = rand_y_outside * random_signs_y[mask_y_inside]
+            no_shift_mask = (random_shift_x == 0) & (random_shift_y == 0)
 
+            flip_choice = torch.bernoulli(torch.full_like(no_shift_mask, 0.5, dtype=gs.tc_float)).to(random_shift_x.dtype)
+
+            if torch.randint(low=0, high=2, size=(1,), device=gs.device) == 1:
+                random_shift_x[no_shift_mask & (flip_choice == 1)] = 1
+            else:
+                random_shift_y[no_shift_mask & (flip_choice == 0)] = 1
+
+            rand_x_outside= (torch.abs(rand_x[mask_inside]) + (torch.rand((num_candidates,1), device=gs.device, dtype=gs.tc_float)[mask_inside] + SHIFT_X)*random_shift_x)*random_signs_x
+            rand_y_outside= (torch.abs(rand_y[mask_inside]) + (torch.rand((num_candidates,1), device=gs.device, dtype=gs.tc_float)[mask_inside] + SHIFT_Y)*random_shift_y)*random_signs_y
+
+            rand_x[mask_inside] = rand_x_outside #* random_signs_x[mask_x_inside] 
+            rand_y[mask_inside] = rand_y_outside #* random_signs_y[mask_y_inside] 
             # rand_x = torch.clamp(rand_x, min=min_x, max=max_x)
             # rand_y = torch.clamp(rand_y, min=min_y, max=max_y)
 
@@ -513,10 +527,30 @@ class ClothTransportEnv:
             mask_x_inside = (rand_x >= -H_x) & (rand_x <= H_x)
             mask_y_inside = (rand_y >= -H_y) & (rand_y <= H_y)
 
-            random_0_or_1 = torch.randint(low=0, high=2, size=(1,)) 
+            mask_inside = mask_x_inside & mask_y_inside
 
-            rand_x[mask_x_inside] = rand_x[mask_x_inside] + SHIFT_X*(2 * random_0_or_1 - 1)
-            rand_y[mask_y_inside] = rand_y[mask_y_inside] + SHIFT_Y*(2 * random_0_or_1 - 1)
+            random_signs_x = (2 * torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device) - 1).to(gs.tc_float)
+            random_signs_y = (2 * torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device) - 1).to(gs.tc_float)
+            random_shift_x = torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device)
+            random_shift_y = torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device)
+
+            no_shift_mask = (random_shift_x == 0) & (random_shift_y == 0)
+
+            flip_choice = torch.bernoulli(torch.full_like(no_shift_mask, 0.5, dtype=gs.tc_float)).to(random_shift_x.dtype)
+
+            if torch.randint(low=0, high=2, size=(1,), device=gs.device) == 1:
+                random_shift_x[no_shift_mask & (flip_choice == 1)] = 1
+            else:
+                random_shift_y[no_shift_mask & (flip_choice == 0)] = 1
+
+            shift_value_x = SHIFT_X * random_signs_x * random_shift_x
+            shift_value_y = SHIFT_Y * random_signs_y * random_shift_y
+
+            rand_x[mask_inside] = rand_x[mask_inside] + shift_value_x[mask_inside]
+            rand_y[mask_inside] = rand_y[mask_inside] + shift_value_y[mask_inside]
+
+            # rand_x[mask_x_inside] = rand_x[mask_x_inside] + SHIFT_X*(2 * random_0_or_1 - 1)
+            # rand_y[mask_y_inside] = rand_y[mask_y_inside] + SHIFT_Y*(2 * random_0_or_1 - 1)
 
             candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)], dim=1).unsqueeze(1) # [num_candidates, 3]
             
@@ -560,7 +594,7 @@ class ClothTransportEnv:
             failed_global_indices = envs_idx[failed_local_indices].tolist()
             self.logger.warning(f"\U000026A0: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
 
-        # self.commands[0,0] = 1.9
+        # self.commands[0,0] = 3.0
         # self.commands[0,1] = 1.7 
 
     def _add_obstacle_entities(self):
@@ -628,11 +662,15 @@ class ClothTransportEnv:
         return torch.atan2(delta_y, delta_x)
 
     def _check_collisions(self):
-        distances_obstacles = self._get_tracer_2_feature_distance(self.obstacle_pos, radii=self.obstacle_radii, use_radii=True, mode='2d')
+        collision_mask_obstacles = torch.zeros((self.num_envs,self.num_agents), dtype=torch.bool, device=gs.device)
+        distances_obstacles = torch.zeros((self.num_envs,self.num_agents),device=gs.device)
+        if self.obstacles_enabled:
+            distances_obstacles = self._get_tracer_2_feature_distance(self.obstacle_pos, radii=self.obstacle_radii, use_radii=True, mode='2d')
+            collision_mask_obstacles = distances_obstacles <= self.OBSTACLE_COLLISION_THRESHOLD 
+            collision_mask_obstacles = torch.any(collision_mask_obstacles, dim=-1)
+        
         distances_tracers = self.tracer_mngr.get_tracer_2_tracer_distance(use_radii=True, mode='2d')
-        collision_mask_obstacles = distances_obstacles <= self.OBSTACLE_COLLISION_THRESHOLD 
         collision_mask_tracers = distances_tracers <= self.TRACER_COLLISION_THRESHOLD
-        collision_mask_obstacles = torch.any(collision_mask_obstacles, dim=-1)
         collision_mask_tracers = torch.any(collision_mask_tracers, dim=-1)
         collision_mask = collision_mask_obstacles | collision_mask_tracers
         # if torch.any(collision_mask): #TODO: return this
@@ -736,8 +774,8 @@ class ClothTransportEnv:
         reward = torch.zeros((self.num_envs, self.num_agents,1),device=gs.device, dtype=gs.tc_float)
         for name, reward_func in self.reward_functions.items():
             rew = reward_func() #* self.reward_scales[name]
-            reward += -rew
-            self.episode_sums[name] += -rew
+            reward += rew
+            self.episode_sums[name] += rew
 
         # reward_neighbor = self._reward_neighbor()
         # reward_target = self._reward_target()
@@ -776,15 +814,19 @@ class ClothTransportEnv:
 
         target_distance, _, target_reached_idx, _ = self._at_target()
 
-        target_in_distance_idx = (target_distance <= self.init_goal_distance_buf)
+        # target_in_distance_idx = (target_distance <= self.init_goal_distance_buf)
         
-        target_distance[target_in_distance_idx] /= self.init_goal_distance_buf[target_in_distance_idx]
-        target_distance[~target_in_distance_idx] = 1.0 
+        # target_distance[target_in_distance_idx] /= self.init_goal_distance_buf[target_in_distance_idx]
+        # target_distance[~target_in_distance_idx] = 1.0 
 
-        reward_in_target_distance = self.reward_cfg["weights"]["goal"]*target_distance
+        diff_distance = self.previous_goal_distance - target_distance
+
+        reward_in_target_distance = self.reward_cfg["weights"]["goal"]*diff_distance
 
         target_reward[~target_reached_idx] = reward_in_target_distance[~target_reached_idx]
-        target_reward[target_reached_idx] = -self.reward_cfg["weights"]["reach_goal"]
+        target_reward[target_reached_idx] = self.reward_cfg["weights"]["reach_goal"]
+
+        self.previous_goal_distance  = target_distance.clone()
 
         return target_reward
 
@@ -796,7 +838,7 @@ class ClothTransportEnv:
 
         tracer_in_safe_distance_idx = ( tracers_min_distances <= self.reward_cfg["distances"]["safe"])
         tracer_in_safe_distance_idx = tracer_in_safe_distance_idx.unsqueeze(2)
-        neighbor_collision_reward[tracer_in_safe_distance_idx] = self.reward_cfg["weights"]["neigh_collision"]
+        neighbor_collision_reward[tracer_in_safe_distance_idx] = -self.reward_cfg["weights"]["neigh_collision"]
 
         return neighbor_collision_reward
 
