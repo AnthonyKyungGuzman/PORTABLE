@@ -181,7 +181,7 @@ class SAC():
 
     def act(self,states,action_distribution=False):
         # If not enough data in the replay buffer
-        if self.current_frame < self.collector_config["init_random_frames"] and not self.only_use_actor:
+        if self.current_frame < self.collector_config["init_random_frames"] and not self.only_use_actor and not self.rl_cfg['args'].continue_training:
 
             actions = (torch.rand(self.exploration_process_noise_config["num_envs"],
                                     self.exploration_process_noise_config["num_agents"],

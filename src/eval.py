@@ -21,9 +21,15 @@ def eval(env_cfg, rl_cfg, logger):
     agent.load(rl_cfg['args'].checkpoint)
     logger.info(f"{EVAL_STR} : Agent loaded from ckpt: {rl_cfg['args'].checkpoint} \U00002705 ")
 
+    agent.actor_net.device = gs.device
+    agent.actor_net.R_mean.device = gs.device
+    agent.actor_net.J_mean.device = gs.device
+    agent.actor_net.H_mean.device = gs.device
+    agent.actor_net.std_net.device = gs.device
+
     env.start_recording()
     
-    rewards_eval_mavg = MovingAverageReward(window_size=100, num_envs=rl_cfg['rl']['n_env_eval'], device=gs.device)
+    rewards_eval_mavg = MovingAverageReward(window_size=100, device=gs.device)
     cum_rew = np.zeros([rl_cfg["rl"]["num_test_episodes"]])
     
     with torch.no_grad():

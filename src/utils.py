@@ -4,6 +4,9 @@ import os
 from datetime import datetime
 import shutil
 import torch
+import matplotlib
+# Use the 'Agg' backend BEFORE importing pyplot
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 from typing import List, Optional
@@ -249,10 +252,9 @@ class TrajectoryRecorder:
         env_idx: int, 
         file_name: str,
         figure_title: str = "Rover Trajectories", 
-        ax: Optional[plt.Axes] = None,
-        show_plot: bool = True,
+        show_plot: bool = False,
         
-    ) -> plt.Axes:
+    ) -> None:
         """
         Plots the trajectories for all rovers in a specific environment and includes obstacles.
         """
@@ -261,10 +263,7 @@ class TrajectoryRecorder:
         
         all_data = self.get_recorded_data()
         
-        if ax is None:
-            fig, ax = plt.subplots(figsize=(8, 8))
-        else:
-            fig = ax.figure
+        fig, ax = plt.subplots(figsize=(8, 8))
 
         ax.set_title(f"{figure_title} - Environment {env_idx}")
 
@@ -345,7 +344,7 @@ class TrajectoryRecorder:
 
         ax.set_xlabel("X Position")
         ax.set_ylabel("Y Position")
-        ax.legend()
+        ax.legend(loc='best')
         ax.grid(True)
         ax.set_aspect('equal', adjustable='box')
 
@@ -357,8 +356,9 @@ class TrajectoryRecorder:
 
         if show_plot:
             plt.show()
+
+        plt.close(fig)
         
-        return ax
 
     def save_data(self, filename: str, format: str = 'npy'):
         """Saves the recorded trajectory data to a file."""

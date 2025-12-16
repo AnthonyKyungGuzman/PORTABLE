@@ -218,11 +218,10 @@ class ClothTransportEnv:
         self.extras["states"] = envs_states # Last state observed
         self.extras["actions"] = actions    # The single action commanded
 
-        if not self.eval_mode:
-            self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
-
         if self.eval_mode:
             self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
+
+        self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
         return envs_states, total_reward.squeeze(-1), reset_envs_idx, self.extras
 
