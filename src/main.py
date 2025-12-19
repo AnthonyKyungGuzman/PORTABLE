@@ -3,11 +3,16 @@ from train import train
 from utils import getLogger, TRAINING_STR, EVAL_STR
 from params import parse_args, setup_config
 
-import torch
-import numpy as np
 
 
 def main(args):
+
+    #Function in charge of setting the logger, logging directory
+    initialize_system(args)
+
+    
+
+    system_config()
 
     logger = getLogger(args)
 
@@ -26,9 +31,6 @@ def main(args):
 				   dir=env_cfg['sim']['log_dir']
 				   )
 
-    torch.manual_seed(env_cfg['sim']['seed'])
-    torch.cuda.manual_seed(env_cfg['sim']['seed'])
-    np.random.seed(env_cfg['sim']['seed'])
 
     if args.eval:
         eval(env_cfg, rl_cfg, logger)

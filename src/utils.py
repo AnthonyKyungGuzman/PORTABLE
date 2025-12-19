@@ -3,7 +3,6 @@ from logging.handlers import RotatingFileHandler
 import os
 from datetime import datetime
 import shutil
-import torch
 import matplotlib
 # Use the 'Agg' backend BEFORE importing pyplot
 matplotlib.use('Agg')
@@ -11,6 +10,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from typing import List, Optional
 from collections import deque
+import torch
+import numpy as np
+import random
 
 
 TRAINING_STR = "Training \U0001F3CB"
@@ -19,8 +21,11 @@ EVAL_STR = "Eval \U0001F575"
 def parse_bool(s):
     return {'true': True, 'false': False, 'default':-1 }[s.lower()]
 
+def initialize_system(args):
+    
 
-def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, backup_count=3):
+
+def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, backup_count=3, log_level='INFO'):
     """
     Sets up a logger that writes both to console and to a rotating file.
     
@@ -51,7 +56,7 @@ def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, 
     
     # Get logger
     logger = logging.getLogger(exp_name)
-    logger.setLevel(logging.INFO)
+    logger.setLevel(log_level)
     
     # Avoid duplicate handlers if setup_logger() is called multiple times
     if not logger.handlers:
@@ -63,7 +68,7 @@ def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, 
 
 def getLogger(args):
     logFileName = getFileName(args)
-    logger = setup_logger(args.exp_name, logFileName, max_bytes=500_000_000, backup_count=10)
+    logger = setup_logger(args.exp_name, logFileName, max_bytes=500_000_000, backup_count=10, log_level=args.log_level)
     return logger
 
 def getFileName(args):
@@ -89,6 +94,37 @@ def getFileName(args):
     logFileName = log_dir + mode_str+ f"_{datetime.now().strftime('%Y_%m_%d_%H%M%S')}.log"
 
     return logFileName
+
+
+
+
+def set_random_seeds(seed: int, logger):
+    """
+    Sets the global seed for all libraries to ensure experimental reproducibility.
+    
+    Args:
+        seed (int): The numerical seed to be applied across all engines.
+    """
+    # 1. Core Python and Environment
+    random.seed(seed)
+    os.environ['PYTHONHASHSEED'] = str(seed)
+    
+    # 2. Numerical Libraries
+    np.random.seed(seed)
+    
+    # 3. Deep Learning Framework (PyTorch)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed) # For multi-GPU setups
+        
+    # 4. Hardware Determinism (CUDNN)
+    # Note: These settings may slightly impact performance but guarantee identical results.
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+    
+    logger.info(f"Reproducibility protocol established with seed: {seed}")
+
 
 
 class TrajectoryRecorder:

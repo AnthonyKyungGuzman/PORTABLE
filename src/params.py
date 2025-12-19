@@ -3,15 +3,22 @@ import pickle
 import argparse
 from utils import parse_bool
 import os
+from types import SimpleNamespace as SN
+
+from env.gs_utils import gs_display_settings
 
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("-e", "--exp_name", type=str, default="cloth_transport")
-    parser.add_argument("-v", "--vis", type=parse_bool, default='default')
     parser.add_argument("-t", "--eval", action="store_true", default=False)
     parser.add_argument("-l", "--log_level",type=str, default=-1) 
-    parser.add_argument("-p", "--params",type=str, default="env.yaml")
+
+    parser.add_argument("-l", "--genesis_log_level",type=str, default=-1) 
+    parser.add_argument("-v", "--genesis_vis", type=parse_bool, default='default')
+    parser.add_argument("-p", "--genesis_params",type=str, default="genesis_params.yaml")
+
     parser.add_argument("-rl", "--rl_params",type=str, default="pimarl.yaml")
+    
     parser.add_argument("-ckpt", "--checkpoint", type=int, default=300) #checkpoint from which to load the weights
     parser.add_argument("--continue_training", action="store_true", default=False) #continue training from a specific checkpoint
     parser.add_argument("-w", "--wandb", type=parse_bool, default='true') # use wandb to see progress online
@@ -32,11 +39,11 @@ def setup_config(args, logger):
         logger.info( f"{log_mode_str} : Loaded pickle file \U00002705 - {args.pickle_file} ")
     else:
         logger.info(f"{log_mode_str} : Loading yaml param file - {args.params} ")
-        env_cfg, rl_cfg = get_cfgs(args)
+        params = get_params(args)
         pickle.dump([env_cfg, rl_cfg], open(f"{args.log_dir}/{mode_str}_cfgs.pkl", "wb"),)
         logger.info(f"{log_mode_str}: Loaded yaml param file \U00002705 - {args.params} ")
 
-    env_cfg['sim']['log_dir'] = args.log_dir
+    env_cfg['genesis']['log_dir'] = args.log_dir
     rl_cfg['rl']['log_dir'] = args.log_dir
     rl_cfg['rl']['eval_dir'] = rl_cfg['rl']['log_dir'] + "/eval"
     os.makedirs(rl_cfg['rl']['eval_dir'],exist_ok=True)
@@ -47,27 +54,32 @@ def setup_config(args, logger):
     return env_cfg, rl_cfg
 
 
-def get_cfgs(args):
-    env_cfg = get_env_cfg(args)
-    rl_cfg = get_rl_cfg(args)
-    rl_cfg["rl"]["seed"] = env_cfg["sim"]["seed"]
-    env_cfg["args"] = args
-    rl_cfg["args"] = args
-    return env_cfg, rl_cfg
+def get_params(args):
+    params = SN()
+    genesis_params_yaml = read_yaml_file(args.genesis_params)
+    rl_params_yaml = read_yaml_file(args.rl_params)
 
-def get_env_cfg(args):
-    paramsFile ="configs/"+args.params
-    with open(paramsFile, "r") as file:
-        env_params = yaml.safe_load(file)
-    env_params['sim']['logging_level'] =  env_params['sim']['logging_level']  if args.log_level == -1 else args.log_level
-    env_params['sim']['logging_level'] = 'INFO' if env_params['sim']['logging_level'] == 'None' else env_params['sim']['logging_level']
-    env_params['sim']['show_viewer'] =  env_params['sim']['show_viewer']  if args.vis == -1 else args.vis
+    genesis_params_yaml = gs_display_settings(genesis_params_yaml, args.genesis_log_level, args.genesis_vis)
 
-    return env_params
+    params.genesis_params = SN(**genesis_params_yaml['genesis'])
+    params.rl_params = SN(**rl_params_yaml['rl'])
 
-def get_rl_cfg(args):
-    paramsFile ="configs/"+args.rl_params
-    with open(paramsFile, "r") as file:
-        rl_cfg = yaml.safe_load(file)
-    return rl_cfg
+    params.seed = params.genesis_params.seed
 
+    update_params_from_args(params, args)
+
+    return params
+
+
+
+def read_yaml_file(file_name):
+    params_file ="configs/"+file_name
+    with open(params_file, "r") as file:
+        params = yaml.safe_load(file)
+    return params
+
+
+def update_params_from_args(params, args):
+    sync_keys = ['eval', 'checkpoint', 'continue_training', 'wandb', 'weights_dir']
+    for key in sync_keys:
+        setattr(params, key, getattr(args, key))
