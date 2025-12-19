@@ -2,7 +2,7 @@ from eval import eval
 from train import train
 from utils import getLogger, TRAINING_STR, EVAL_STR
 from params import parse_args, setup_config
-import genesis as gs
+
 import torch
 import numpy as np
 
@@ -13,13 +13,7 @@ def main(args):
 
     env_cfg, rl_cfg = setup_config(args,logger)
 
-    gs.init(seed                = env_cfg['sim']['seed'],
-            precision           = env_cfg['sim']['precision'],
-            debug               = env_cfg['sim']['debug'],
-            logging_level       = env_cfg['sim']['logging_level'],
-            backend             = gs.gpu if env_cfg['sim']['backend'] == "gpu" else gs.cpu,
-            logger_verbose_time = env_cfg['sim']['logger_verbose_time']
-            )
+    
     
     if args.wandb:
         import wandb
