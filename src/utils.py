@@ -16,7 +16,7 @@ import random
 
 from types import SimpleNamespace as SN
 
-from env.genesis_utils import gs_init
+from env.gs_utils import gs_init
 
 
 TRAINING_STR = "Training \U0001F3CB"
