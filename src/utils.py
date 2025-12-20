@@ -14,18 +14,39 @@ import torch
 import numpy as np
 import random
 
+from types import SimpleNamespace as SN
+
+from env.gs_utils import gs_init
+
 
 TRAINING_STR = "Training \U0001F3CB"
 EVAL_STR = "Eval \U0001F575"
+SUCCESS_STR = "\U00002705"
 
 def parse_bool(s):
     return {'true': True, 'false': False, 'default':-1 }[s.lower()]
 
 def initialize_system(args):
+    log_dir = _get_log_dir(args)
+    paths = _initialize_directory_structure(log_dir)
+
+    log_file_dir = paths.evaluation if args.eval else paths.training
+
+    log_file_name = log_file_dir + f"/{datetime.now().strftime('%Y_%m_%d_%H%M%S')}.log"
+
+    logger = _setup_logger(args.exp_name, log_file_name, max_bytes=500_000_000, backup_count=10, log_level=args.log_level)
+
+    return logger, paths
+
+def system_config(params, logger):
+    _set_random_seeds(params.seed, logger)
+    device = gs_init(params.genesis_params)
+    params.device = device
+
     
 
 
-def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, backup_count=3, log_level='INFO'):
+def _setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, backup_count=3, log_level='INFO'):
     """
     Sets up a logger that writes both to console and to a rotating file.
     
@@ -66,60 +87,61 @@ def setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, 
     return logger
 
 
-def getLogger(args):
-    logFileName = getFileName(args)
-    logger = setup_logger(args.exp_name, logFileName, max_bytes=500_000_000, backup_count=10, log_level=args.log_level)
-    return logger
-
-def getFileName(args):
+def _get_log_dir(args):
     log_dir = ""
-    if args.weights_dir != "none":
-        log_dir = "logs/" + args.weights_dir
+
+    if args.eval or args.continue_training:
+        log_dir = f"logs/" + args.weights_dir
     else:
-        if args.pickle_file != "none":
-            log_dir = "logs/" + args.pickle_file
-        else:
-            if args.eval:
-                log_dirs = [os.path.join("logs", d) for d in os.listdir("logs") if os.path.isdir(os.path.join("logs", d))]
-                log_dir = max(log_dirs, key=os.path.getmtime) #get latest log dir
-            else:
-                log_dir = f"logs/{args.exp_name}-{datetime.now().strftime('%Y_%m_%d_%H%M%S')}"
-                if os.path.exists(log_dir):
-                    shutil.rmtree(log_dir)
-                os.makedirs(log_dir, exist_ok=True)
-
-    args.log_dir = log_dir
-
-    mode_str = "/eval" if args.eval else "/train"
-    logFileName = log_dir + mode_str+ f"_{datetime.now().strftime('%Y_%m_%d_%H%M%S')}.log"
-
-    return logFileName
+        log_dir = f"logs/{args.exp_name}-{datetime.now().strftime('%Y_%m_%d_%H%M%S')}"
+        if os.path.exists(log_dir):
+            shutil.rmtree(log_dir)
+        os.makedirs(log_dir, exist_ok=True)
+    
+    return log_dir
 
 
 
+def _initialize_directory_structure(log_dir):
+    training_dir = log_dir + "/training" 
+    training_eval_metrics_dir = training_dir + "/evaluation_metrics"
 
-def set_random_seeds(seed: int, logger):
+    eval_dir = log_dir + "/evaluation"
+    eval_metrics_dir = eval_dir + "/metrics"
+
+    os.makedirs(training_dir, exist_ok=True)
+    os.makedirs(training_eval_metrics_dir, exist_ok=True)
+
+    os.makedirs(eval_dir, exist_ok=True)
+    os.makedirs(eval_metrics_dir, exist_ok=True)
+
+    paths = SN(root=log_dir, 
+               training=training_dir, 
+               training_metrics=training_eval_metrics_dir, 
+               evaluation=eval_dir,
+               evaluation_metrics= eval_metrics_dir )
+
+    return paths
+
+
+
+def _set_random_seeds(seed: int, logger: logging.Logger) -> None:
     """
     Sets the global seed for all libraries to ensure experimental reproducibility.
     
     Args:
         seed (int): The numerical seed to be applied across all engines.
     """
-    # 1. Core Python and Environment
     random.seed(seed)
     os.environ['PYTHONHASHSEED'] = str(seed)
     
-    # 2. Numerical Libraries
     np.random.seed(seed)
     
-    # 3. Deep Learning Framework (PyTorch)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed(seed)
         torch.cuda.manual_seed_all(seed) # For multi-GPU setups
         
-    # 4. Hardware Determinism (CUDNN)
-    # Note: These settings may slightly impact performance but guarantee identical results.
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
     

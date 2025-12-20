@@ -1,9 +1,9 @@
 import yaml
-import pickle
 import argparse
-from utils import parse_bool
+from utils import parse_bool, TRAINING_STR,  EVAL_STR, SUCCESS_STR
 import os
 from types import SimpleNamespace as SN
+import shutil
 
 from env.gs_utils import gs_display_settings
 
@@ -13,51 +13,44 @@ def parse_args():
     parser.add_argument("-t", "--eval", action="store_true", default=False)
     parser.add_argument("-l", "--log_level",type=str, default=-1) 
 
-    parser.add_argument("-l", "--genesis_log_level",type=str, default=-1) 
+    parser.add_argument("-g", "--genesis_log_level",type=str, default=-1) 
     parser.add_argument("-v", "--genesis_vis", type=parse_bool, default='default')
     parser.add_argument("-p", "--genesis_params",type=str, default="genesis_params.yaml")
 
     parser.add_argument("-rl", "--rl_params",type=str, default="pimarl.yaml")
-    
+
     parser.add_argument("-ckpt", "--checkpoint", type=int, default=300) #checkpoint from which to load the weights
     parser.add_argument("--continue_training", action="store_true", default=False) #continue training from a specific checkpoint
-    parser.add_argument("-w", "--wandb", type=parse_bool, default='true') # use wandb to see progress online
-    parser.add_argument("-pick", "--pickle_file",type=str, default="none") #input the folder name where the pickle file is located
-    parser.add_argument("--weights_dir", type=str, default="none") #directory to load weights from
+    parser.add_argument("-w", "--use_wandb", type=parse_bool, default='true') # use wandb to see progress online
+    parser.add_argument("--weights_dir", type=str, default="none") #directory of the experiment to load the weights from
+                                                                   #to evaluate or continue training, must setup to evaluate
 
     return parser.parse_args()
 
 
-def setup_config(args, logger):
+def params_config(args, logger, paths):
     
-    log_mode_str = "Eval \U0001F575" if args.eval else "Training \U0001F3CB"
-    mode_str = "eval" if args.eval else "train"
+    log_mode_str = EVAL_STR if args.eval else TRAINING_STR
 
-    if args.pickle_file != "none":
-        logger.info(f"{log_mode_str} : Loading pickle file - {args.pickle_file} ")
-        env_cfg, rl_cfg = pickle.load(open(f"logs/{args.pickle_file}/{mode_str}_cfgs.pkl", "rb"))
-        logger.info( f"{log_mode_str} : Loaded pickle file \U00002705 - {args.pickle_file} ")
-    else:
-        logger.info(f"{log_mode_str} : Loading yaml param file - {args.params} ")
-        params = get_params(args)
-        pickle.dump([env_cfg, rl_cfg], open(f"{args.log_dir}/{mode_str}_cfgs.pkl", "wb"),)
-        logger.info(f"{log_mode_str}: Loaded yaml param file \U00002705 - {args.params} ")
+    _params_to_root_dir(args, logger, paths, log_mode_str)
 
-    env_cfg['genesis']['log_dir'] = args.log_dir
-    rl_cfg['rl']['log_dir'] = args.log_dir
-    rl_cfg['rl']['eval_dir'] = rl_cfg['rl']['log_dir'] + "/eval"
-    os.makedirs(rl_cfg['rl']['eval_dir'],exist_ok=True)
+    logger.info(f"{log_mode_str} : Loading yaml param files - {args.genesis_params} and {args.rl_params}")
+    
+    params = _get_params(args, paths)
+    
+    logger.info(f"{log_mode_str}: Loaded yaml param files - {args.genesis_params} and {args.rl_params} {SUCCESS_STR} ")
 
-    logger.info(f"{log_mode_str} : Env params - {env_cfg}")
-    logger.info(f"{log_mode_str} : RL params - {rl_cfg}")
+    logger.info(f"{log_mode_str} : Env params - {vars(params.genesis_params)}")
+    logger.info(f"{log_mode_str} : RL params - {vars(params.rl_params)}")
 
-    return env_cfg, rl_cfg
+    return params
 
 
-def get_params(args):
+def _get_params(args, paths):
+
     params = SN()
-    genesis_params_yaml = read_yaml_file(args.genesis_params)
-    rl_params_yaml = read_yaml_file(args.rl_params)
+    genesis_params_yaml = _read_yaml_file(args.eval, paths.root, args.genesis_params)
+    rl_params_yaml = _read_yaml_file(args.eval, paths.root, args.rl_params)
 
     genesis_params_yaml = gs_display_settings(genesis_params_yaml, args.genesis_log_level, args.genesis_vis)
 
@@ -65,21 +58,49 @@ def get_params(args):
     params.rl_params = SN(**rl_params_yaml['rl'])
 
     params.seed = params.genesis_params.seed
+    params.paths = paths
+    params.rl_params.seed = params.genesis_params.seed
 
-    update_params_from_args(params, args)
+    _update_params_from_args(params, args)
 
     return params
 
 
-
-def read_yaml_file(file_name):
-    params_file ="configs/"+file_name
+def _read_yaml_file(is_eval, log_dir, file_name):
+    mode = "/eval/" if is_eval else "/train/"
+    params_file = log_dir + "/configs/" + mode + file_name
     with open(params_file, "r") as file:
         params = yaml.safe_load(file)
     return params
 
 
-def update_params_from_args(params, args):
-    sync_keys = ['eval', 'checkpoint', 'continue_training', 'wandb', 'weights_dir']
+def _update_params_from_args(params, args):
+    sync_keys = ['eval', 'checkpoint', 'continue_training', 'use_wandb', 'weights_dir']
     for key in sync_keys:
         setattr(params, key, getattr(args, key))
+
+
+
+def _params_to_root_dir(args, logger, paths, log_mode_str):
+    #Copy the params from the configs file to the current log_directory and loads the parameters from that directory
+    if not args.eval and not args.continue_training:
+        logger.info(f"{log_mode_str} : Copying params to experiment directory - {paths.root} ")
+
+        experiment_params_dir = paths.root + "/configs"
+        experiment_params_train_dir = experiment_params_dir + "/train/"
+        experiment_params_eval_dir = experiment_params_dir + "/eval/"
+
+        os.makedirs(experiment_params_dir, exist_ok=True)
+        os.makedirs(experiment_params_train_dir, exist_ok=True)
+        os.makedirs(experiment_params_eval_dir, exist_ok=True)
+
+        genesis_params_file = "configs/" + args.genesis_params 
+        rl_params_file = "configs/" + args.rl_params
+
+        shutil.copy(genesis_params_file, experiment_params_train_dir)
+        shutil.copy(rl_params_file, experiment_params_train_dir)
+
+        shutil.copy(genesis_params_file, experiment_params_eval_dir)
+        shutil.copy(rl_params_file, experiment_params_eval_dir)
+
+        logger.info(f"{log_mode_str} : Params to experiment directory copied {SUCCESS_STR}")
