@@ -16,7 +16,7 @@ import random
 
 from types import SimpleNamespace as SN
 
-from env.gs_utils import gs_init
+from env.genesis_utils import gs_init
 
 
 TRAINING_STR = "Training \U0001F3CB"
@@ -40,8 +40,8 @@ def initialize_system(args):
 
 def system_config(params, logger):
     _set_random_seeds(params.seed, logger)
-    device = gs_init(params.genesis_params)
-    params.device = device
+    params.device = gs_init(params.genesis_params)
+
 
     
 

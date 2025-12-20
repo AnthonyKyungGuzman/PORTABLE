@@ -5,7 +5,7 @@ import os
 from types import SimpleNamespace as SN
 import shutil
 
-from env.gs_utils import gs_display_settings
+from env.genesis_utils import gs_display_settings
 
 def parse_args():
     parser = argparse.ArgumentParser()
