@@ -1,5 +1,7 @@
 
 genesis:
+  env_name: "ClothTransport"
+
   #Init params
   seed: 993064
   precision: '32'

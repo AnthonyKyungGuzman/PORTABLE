@@ -2,7 +2,7 @@ import genesis as gs
 import math
 import torch
 import numpy as np
-from env.tracerManager import TracerManager
+from env.ClothTransport.tracerManager import TracerManager
 from env.clothManager import ClothManager
 from env.tracer.tracer import Tracer
 from utils import TrajectoryRecorder

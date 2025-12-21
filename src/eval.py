@@ -7,7 +7,7 @@ from tqdm import tqdm
 from utils import EVAL_STR, MovingAverageReward
 
 
-def eval(env_cfg, rl_cfg, logger):
+def eval(params, logger):
 
     logger.info(f"{EVAL_STR} : Creating env ... ")
     env = ClothTransportEnv(env_cfg=env_cfg,

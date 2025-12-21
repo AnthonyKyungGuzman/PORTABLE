@@ -17,7 +17,7 @@ def parse_args():
     parser.add_argument("-v", "--genesis_vis", type=parse_bool, default='default')
     parser.add_argument("-p", "--genesis_params",type=str, default="genesis_params.yaml")
 
-    parser.add_argument("-rl", "--rl_params",type=str, default="pimarl.yaml")
+    parser.add_argument("-rl", "--rl_params",type=str, default="rl_params.yaml")
 
     parser.add_argument("-ckpt", "--checkpoint", type=int, default=300) #checkpoint from which to load the weights
     parser.add_argument("--continue_training", action="store_true", default=False) #continue training from a specific checkpoint

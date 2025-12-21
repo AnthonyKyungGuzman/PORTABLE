@@ -17,11 +17,14 @@ import random
 from types import SimpleNamespace as SN
 
 from env.gs_utils import gs_init
+from RL import AGENT_REGISTRY
+from env import ENVS_REGISTRY
 
-
+PROJECT_NAME = "DeTOMAR"
 TRAINING_STR = "Training \U0001F3CB"
 EVAL_STR = "Eval \U0001F575"
 SUCCESS_STR = "\U00002705"
+FIRE_STR = "\U0001F525"
 
 def parse_bool(s):
     return {'true': True, 'false': False, 'default':-1 }[s.lower()]
@@ -43,8 +46,33 @@ def system_config(params, logger):
     params.device = gs_init(params.genesis_params)
 
 
-    
+def get_agent(params, logger):
 
+    agent_name = params.rl_params.algorithm
+    
+    if agent_name not in AGENT_REGISTRY:
+        logger.error(f"Algorithm {agent_name} not found in registry")
+        raise ValueError(f"Unknown agent: {agent_name}")
+    
+    logger.info(f"Initializing: {agent_name}")
+
+    agent = AGENT_REGISTRY[agent_name](params, logger)
+
+    logger.info(f"Agent {agent_name} initialized successfully {SUCCESS_STR}")
+    
+    return agent
+
+def get_env_class(params, logger):
+
+    env_name = params.genesis_params.env_name
+    
+    if env_name not in ENVS_REGISTRY:
+        logger.error(f"Environment {env_name} not found in registry")
+        raise ValueError(f"Unknown environment: {env_name}")
+    
+    logger.info(f"Getting {env_name}")
+
+    return AGENT_REGISTRY[env_name]
 
 def _setup_logger(exp_name="experiment", logFileName="log", max_bytes=5_000_000, backup_count=3, log_level='INFO'):
     """
@@ -124,7 +152,6 @@ def _initialize_directory_structure(log_dir):
     return paths
 
 
-
 def _set_random_seeds(seed: int, logger: logging.Logger) -> None:
     """
     Sets the global seed for all libraries to ensure experimental reproducibility.
@@ -147,6 +174,31 @@ def _set_random_seeds(seed: int, logger: logging.Logger) -> None:
     
     logger.info(f"Reproducibility protocol established with seed: {seed}")
 
+
+def _get_moving_average_tracker(params):
+
+    mv_avg = SN()
+    mv_avg_config = {"window_size": 100, "device": params.device}
+    for reward_type in params.rl_params.reward.type:
+        setattr(mv_avg, reward_type, MovingAverageReward(**mv_avg_config))
+    
+    mv_avg.env_return = MovingAverageReward(mv_avg_config)
+    
+    return mv_avg
+
+
+def setup_session(env_class, params, logger, mode_str, mode):
+    
+    logger.info(f"{mode_str} : Creating env {mode} ...")
+    env = env_class(params=params, logger=logger, mode=mode)
+    
+    logger.info(f"{mode_str} : Env {mode} created {SUCCESS_STR}")
+    logger.info(f"{mode_str} : Env {mode} Info: {env.get_env_info()}")
+    
+    ma_tracker = _get_moving_average_tracker(params)
+    logger.info(f"{mode_str} : Moving Average trackers initialized {SUCCESS_STR}")
+    
+    return env, ma_tracker
 
 
 class TrajectoryRecorder:

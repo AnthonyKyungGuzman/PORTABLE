@@ -1,62 +1,29 @@
-import genesis as gs
-from env.env import ClothTransportEnv
-from utils import TRAINING_STR, MovingAverageReward
+from utils import setup_session
+from utils import TRAINING_STR, FIRE_STR
 
 from tqdm import tqdm
 import torch
-from PI_PH_MARL.SAC import SAC
 import numpy as np
-from PI_PH_MARL.PIMARL import check_nan
 
 import time 
-
-
 
 MEAN_CUM_REWS = []
 STD_CUM_REWS  = []
 
-def train(env_cfg, rl_cfg, logger):
-
-    logger.info(f"{TRAINING_STR} : Creating training env ... ")
-    train_env = ClothTransportEnv(env_cfg=env_cfg,
-                                  rl_cfg=rl_cfg,
-                                logger=logger,
-                            show_viewer=env_cfg['sim']['show_viewer'])
-    logger.info(f"{TRAINING_STR} : Training env created \U00002705 ")
-    logger.info(f"{TRAINING_STR} : Training env info {train_env.get_env_info()}")
 
 
-    rewards_train_mavg = MovingAverageReward(window_size=100, device=gs.device)
-    neighbor_reward_mavg = MovingAverageReward(window_size=100, device=gs.device)
-    obstacle_reward_mavg = MovingAverageReward(window_size=100, device=gs.device)
-    target_reward_mavg = MovingAverageReward(window_size=100, device=gs.device)
+def train(agent, env_class, params, logger):
 
-    
-    logger.info(f"{TRAINING_STR} : Creating eval env ... ")
-    eval_env = ClothTransportEnv(env_cfg=env_cfg.copy(),
-                                rl_cfg=rl_cfg,
-                                logger=logger,
-                                show_viewer=False,
-                                eval_mode=True)
-    logger.info(f"{TRAINING_STR} : Eval env created \U00002705 ")
-    logger.info(f"{TRAINING_STR} : Eval env info {eval_env.get_env_info()}")
+    train_env, train_ma_tracker = setup_session(env_class, params, logger, TRAINING_STR, 'train')
+    eval_env, eval_ma_tracker = setup_session(env_class, params, logger, TRAINING_STR, 'eval')
 
 
-
-    rewards_eval_mavg = MovingAverageReward(window_size=100, device=gs.device)
-    neighbor_eval_reward_mavg = MovingAverageReward(window_size=100,  device=gs.device)
-    obstacle_eval_reward_mavg = MovingAverageReward(window_size=100,  device=gs.device)
-    target_eval_reward_mavg = MovingAverageReward(window_size=100, device=gs.device)
-
-    eval_reward_mavg = [rewards_eval_mavg, neighbor_eval_reward_mavg, obstacle_eval_reward_mavg, target_eval_reward_mavg]
-
-    agent = SAC(rl_cfg=rl_cfg, logger=logger)
     if not env_cfg["args"].continue_training:
         agent.save_model()   # Saves the whole NN model
       
     states , _= train_env.reset()
     train_env.start_recording()
-    logger.info(f"Training \U0001F3CB : Started Training \U0001F525")
+    logger.info(f"{TRAINING_STR} : Started Training {FIRE_STR}")
 
     if env_cfg["args"].wandb:
         import wandb
@@ -93,10 +60,6 @@ def train(env_cfg, rl_cfg, logger):
         
         next_states, rewards, dones, extras  = train_env.step(actions)
         agent.update(states, actions, next_states, rewards, dones, extras)
-        # check_nan(actions,"actions_train")
-        # check_nan(states,"states_train")
-        # check_nan(rewards,"rewards_train")
-        # check_nan(dones,"dones_train")
 
         states = next_states
 
@@ -146,73 +109,12 @@ def train(env_cfg, rl_cfg, logger):
                             "q1_loss": loss_q_value_1.item(),
                             "q2_loss": loss_q_value_2.item(),
                             "alpha": alpha.item()})
-            
-            # logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards: {torch.sum(torch.sum(rewards,dim=-1),dim=-1)}" )
-            # logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - rewards envs avg: {torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env']}" )
-            # if env_cfg["args"].wandb:
-            #     import wandb
-            #     wandb.log({"reward_all_envs_ma": rewards_train_mavg.get_global_average(), 
-            #                "reward_neighbor_all_envs_ma": neighbor_reward_mavg.get_global_average(),
-            #                "reward_obstacle_all_envs_ma": obstacle_reward_mavg.get_global_average(),
-            #                "reward_target_all_envs_ma": target_reward_mavg.get_global_average(),
-            #                "reward_all_envs_avg": torch.sum(torch.sum(rewards,dim=-1),dim=-1)/rl_cfg['rl']['n_env'],
-            #                "reward_all_envs_sum": torch.sum(torch.sum(rewards,dim=-1),dim=-1),
-            #                "frame": agent.get_current_frame(),
-            #                 })
-                
-            # if agent.get_current_frame() % rl_cfg['rl']['frames_per_batch'] == 0 and agent.get_current_frame() >= rl_cfg['rl']['init_random_frames'] and agent.started_training:
-            #     loss_policy, loss_q_value_1, loss_q_value_2, alpha = agent.get_losses()
-            #     logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - Policy loss: {loss_policy.item()}" )
-            #     logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - Q1 loss: {loss_q_value_1.item()}" )
-            #     logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - Q2 loss: {loss_q_value_2.item()}" )
-            #     logger.info(f"Training \U0001F3CB : Frame: {agent.get_current_frame()} - Alpha: {alpha.item()}" )
-            #     if env_cfg["args"].wandb:
-            #         import wandb
-            #         if torch.isnan(loss_policy) or torch.isnan(loss_q_value_1) or torch.isnan(loss_q_value_2):
-            #             wandb.run.alert(title="NAN Detected",
-            #                             text=f"Nan in Loss Policy {loss_policy.item()} or Q1 Loss {loss_q_value_1.item()} or Q2 Loss {loss_q_value_2.item()} at frame {agent.get_current_frame()}",
-            #                             level=wandb.AlertLevel.ERROR
-            #                             )
-            #             logger.error(f"NaN detected in policy loss  or q1 loss or q2 loss at frame {agent.get_current_frame()}")
-            #         wandb.log({"policy_loss": loss_policy.item(),
-            #                 "q1_loss": loss_q_value_1.item(),
-            #                 "q2_loss": loss_q_value_2.item(),
-            #                 "alpha": alpha.item()})
+        
 
 
         if agent.get_current_frame() % rl_cfg["rl"]["save_trainer_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
             agent.save() # Saves only the weights           
            
-                # reward_envs = torch.sum(rewards,dim=-1)
-                # reward_envs_neighbor = torch.sum(reward_neighbor,dim=-1)
-                # reward_envs_target = torch.sum(reward_target,dim=-1)
-                # reward_envs_obstacles = torch.sum(reward_obstacles,dim=-1)
-                # # for env_idx in range(rl_cfg['rl']['n_env']):
-                #     reward_str = "reward_"+str(env_idx)
-                #     reward_ma_str = "reward_ma_"+str(env_idx)
-                #     reward_std_str = "reward_std_"+str(env_idx)
-                #     neighbor_reward_str = "neighbor_reward_"+str(env_idx)
-                #     obstacle_reward_str = "obstacle_reward_"+str(env_idx)
-                #     target_reward_str = "target_reward_"+str(env_idx)
-                #     neighbor_reward_ma_str = "neighbor_reward_ma_"+str(env_idx)
-                #     obstacle_reward_ma_str = "obstacle_reward_ma_"+str(env_idx)
-                #     target_reward_ma_str = "target_reward_ma_"+str(env_idx)
-                #     neighbor_reward_std_str = "neighbor_reward_std_"+str(env_idx)
-                #     obstacle_reward_std_str = "obstacle_reward_std_"+str(env_idx)
-                #     target_reward_std_str = "target_reward_std_"+str(env_idx)
-                #     wandb.log({reward_str: reward_envs[env_idx], 
-                #                reward_ma_str:  rewards_train_mavg.get_average()[env_idx], 
-                #                reward_std_str: rewards_train_mavg.get_std_dev()[env_idx],
-                #                neighbor_reward_str: reward_envs_neighbor[env_idx],
-                #                obstacle_reward_str: reward_envs_obstacles[env_idx],
-                #                target_reward_str: reward_envs_target[env_idx],
-                #                neighbor_reward_ma_str: neighbor_reward_mavg.get_average()[env_idx],
-                #                obstacle_reward_ma_str: obstacle_reward_mavg.get_average()[env_idx],
-                #                target_reward_ma_str: target_reward_mavg.get_average()[env_idx],
-                #                neighbor_reward_std_str: neighbor_reward_mavg.get_std_dev()[env_idx],
-                #                obstacle_reward_std_str: obstacle_reward_mavg.get_std_dev()[env_idx],
-                #                target_reward_std_str: target_reward_mavg.get_std_dev()[env_idx]})
-                
                 
         evaluate(rl_cfg, logger, agent, eval_env, eval_reward_mavg)
     
