@@ -1,5 +1,5 @@
-from utils import setup_session
-from utils import TRAINING_STR, FIRE_STR
+from lib.utils import setup_session
+from lib.utils import TRAINING_STR, FIRE_STR
 
 from tqdm import tqdm
 import torch
@@ -11,13 +11,12 @@ MEAN_CUM_REWS = []
 STD_CUM_REWS  = []
 
 
-
 def train(agent, env_class, params, logger):
 
     train_env, train_ma_tracker = setup_session(env_class, params, logger, TRAINING_STR, 'train')
     eval_env, eval_ma_tracker = setup_session(env_class, params, logger, TRAINING_STR, 'eval')
 
-
+    return 
     if not env_cfg["args"].continue_training:
         agent.save_model()   # Saves the whole NN model
       

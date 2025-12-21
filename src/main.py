@@ -1,9 +1,8 @@
 from eval import eval
 from train import train
-from utils import initialize_system, system_config, get_agent, get_env_class
-from utils import TRAINING_STR, EVAL_STR, PROJECT_NAME
+from lib.utils import initialize_system, system_config, get_agent, get_env_class
+from lib.utils import TRAINING_STR, EVAL_STR, PROJECT_NAME
 from params import parse_args, params_config
-
 
 
 def _wandb_init(params):
@@ -18,7 +17,6 @@ def _wandb_init(params):
                 )
 
 
- 
 def main(args):
     #Function in charge of setting the logger, logging directory
     logger, paths = initialize_system(args)
@@ -29,13 +27,13 @@ def main(args):
     
     wandb_session = None
     if params.use_wandb:
-        _wandb_init(params)
+        wandb_session = _wandb_init(params)
 
     agent = get_agent(params, logger)
     env_class = get_env_class(params, logger)
 
     if params.eval:
-        eval(agent, params, logger)
+        eval(agent, env_class, params, logger)
     else:
         train(agent, env_class, params, logger)
         

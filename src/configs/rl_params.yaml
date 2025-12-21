@@ -1,5 +1,5 @@
 rl:
-  algorithm: "PI_MARL_SAC"
+  algorithm: "SAC" #"PI_MARL_SAC"
 
   n_actions: 2                           # Number of actions per agent
   n_states: 13                           # Number of states per agent

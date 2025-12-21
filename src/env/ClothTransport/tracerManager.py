@@ -1,4 +1,4 @@
-from env.tracer.tracer import Tracer
+from env.ClothTransport.tracer.tracer import Tracer
 import torch
 import genesis as gs
 import math

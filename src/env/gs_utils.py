@@ -1,7 +1,5 @@
 import genesis as gs
-from abc import ABC
 
-from types import SimpleNamespace as SN
 
 def gs_init(gs_config):
     gs.init(seed                = gs_config.seed,
@@ -32,14 +30,3 @@ def gs_display_settings(genesis_params_yaml, log_level, vis):
     
 
 
-# def GS_Env(ABC):
-#     def _init_():
-#         return
-
-#     @abstractmethod
-#     def reset():
-#         return
-    
-#     @abstractmethod
-#     def step():
-#         return

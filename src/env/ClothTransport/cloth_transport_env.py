@@ -3,9 +3,9 @@ import math
 import torch
 import numpy as np
 from env.ClothTransport.tracerManager import TracerManager
-from env.clothManager import ClothManager
-from env.tracer.tracer import Tracer
-from utils import TrajectoryRecorder
+from env.ClothTransport.clothManager import ClothManager
+from env.ClothTransport.tracer.tracer import Tracer
+from lib.trackers import TrajectoryRecorder
 
 
 

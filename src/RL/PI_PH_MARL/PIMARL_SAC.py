@@ -3,11 +3,11 @@ import torch
 import numpy as np
 import os
 from torch.autograd import Variable
-from PI_PH_MARL.PIMARL import PIMARL_actor, PIMARL_qvalue, check_nan
-from PI_PH_MARL.reinforcement_functions import ReplayBuffer
+from RL.PI_PH_MARL.PIMARL import PIMARL_actor, PIMARL_qvalue, check_nan
+from RL.PI_PH_MARL.reinforcement_functions import ReplayBuffer
 
 
-class SAC():
+class PIMARL_SAC():
     def __init__(self, rl_cfg, logger, preprocessor=True, only_actor=False):
         self.rl_cfg = rl_cfg['rl']
         self.rl_cfg['args'] = rl_cfg['args']

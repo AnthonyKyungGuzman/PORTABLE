@@ -1,9 +1,8 @@
-# TODO: Metnion where the code came from
 import torch
 from torch import nn
 from torch.autograd import Variable
 import numpy as np
-from PI_PH_MARL.reinforcement_functions import SquashedNormal
+from RL.PI_PH_MARL.reinforcement_functions import SquashedNormal
 
 
 def check_nan(net, net_name):
