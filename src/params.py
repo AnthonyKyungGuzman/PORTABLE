@@ -1,10 +1,11 @@
 import yaml
 import argparse
-from lib.utils import parse_bool, TRAINING_STR,  EVAL_STR, SUCCESS_STR
 import os
 from types import SimpleNamespace as SN
 import shutil
 
+from lib.utils import parse_bool
+from lib.utils import TRAINING_STR,  EVAL_STR, SUCCESS_STR
 from env.gs_utils import gs_display_settings
 
 def parse_args():
@@ -54,8 +55,8 @@ def _get_params(args, paths):
 
     genesis_params_yaml = gs_display_settings(genesis_params_yaml, args.genesis_log_level, args.genesis_vis)
 
-    params.genesis_params = dict_to_sns(genesis_params_yaml['genesis']) #SN(**genesis_params_yaml['genesis'])
-    params.rl_params = dict_to_sns(rl_params_yaml['rl']) #SN(**rl_params_yaml['rl'])
+    params.genesis_params = _dict_to_sns(genesis_params_yaml['genesis']) #SN(**genesis_params_yaml['genesis'])
+    params.rl_params = _dict_to_sns(rl_params_yaml['rl']) #SN(**rl_params_yaml['rl'])
 
     params.seed = params.genesis_params.seed
     params.paths = paths
@@ -66,26 +67,22 @@ def _get_params(args, paths):
     return params
 
 
-def dict_to_sns(data):
-    """
-    Recursevely converts the dictionary to SN
-    """
-    if isinstance(data, dict):
-        # Convertimos cada valor internamente antes de crear el SN
-        return SN(**{k: dict_to_sns(v) for k, v in data.items()})
-    # elif isinstance(data, list):
-    #     # Si hay una lista, aplicamos la conversión a cada elemento
-    #     return [dict_to_sns(i) for i in data]
-    else:
-        return data
-
-
 def _read_yaml_file(is_eval, log_dir, file_name):
     mode = "/eval/" if is_eval else "/train/"
     params_file = log_dir + "/configs/" + mode + file_name
     with open(params_file, "r") as file:
         params = yaml.safe_load(file)
     return params
+
+def _dict_to_sns(data):
+    """
+    Recursively converts the dictionary to SN
+    """
+    if isinstance(data, dict):
+        return SN(**{k: _dict_to_sns(v) for k, v in data.items()})
+    else:
+        return data
+
 
 
 def _update_params_from_args(params, args):

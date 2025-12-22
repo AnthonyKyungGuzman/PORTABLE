@@ -1,6 +1,7 @@
 from eval import eval
 from train import train
-from lib.utils import initialize_system, system_config, get_agent, get_env_class
+from lib.utils import initialize_system, system_config
+from lib.utils import get_agent, get_env_class, get_clock
 from lib.utils import TRAINING_STR, EVAL_STR, PROJECT_NAME
 from params import parse_args, params_config
 
@@ -29,13 +30,14 @@ def main(args):
     if params.use_wandb:
         wandb_session = _wandb_init(params)
 
+    clock = get_clock(params, logger)
     agent = get_agent(params, logger)
     env_class = get_env_class(params, logger)
 
     if params.eval:
-        eval(agent, env_class, params, logger)
+        eval(agent, env_class, clock, params, logger, wandb_session)
     else:
-        train(agent, env_class, params, logger)
+        train(agent, env_class, clock, params, logger, wandb_session)
         
     if wandb_session:
         wandb_session.finish()
