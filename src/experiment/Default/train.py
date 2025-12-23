@@ -6,9 +6,10 @@ from lib.constants import FIRE_STR, TRAINING_STR, SUCCESS_STR, FIRE_STR
 from lib.utils import update_ma_tracker, get_ma_tracker_avg, get_sim_returns
 
 def default_train_agent(agent,
-                        clock,
+                        train_clock,
                         train_env,
-                        train_ma_tracker, 
+                        train_ma_tracker,
+                        eval_clock, 
                         eval_env, 
                         eval_ma_tracker,
                         eval_func,
@@ -27,8 +28,8 @@ def default_train_agent(agent,
     train_env.start_recording()
     logger.info(f"{TRAINING_STR} : Started Training {FIRE_STR}")
 
-    for i in tqdm(range(clock.get(unit='max_frame'))):
-        clock.tick('t')
+    for i in tqdm(range(train_clock.get(unit='max_frame'))):
+        train_clock.tick('t')
         with torch.no_grad():
             actions = agent.act(states)
         
@@ -41,23 +42,23 @@ def default_train_agent(agent,
             #logging
             update_ma_tracker(params, train_ma_tracker, extras)
 
-        if clock.get('frame') % params.rl_params.log_frames == 0 and clock.get('frame') >= params.rl_params.init_random_frames:
+        if train_clock.get('frame') % params.rl_params.log_frames == 0 and train_clock.get('frame') >= params.rl_params.init_random_frames:
 
             if wandb_session:
                 episode_ma_returns_dict = get_ma_tracker_avg(params, train_ma_tracker)
                 episode_returns_dict = get_sim_returns(params, extras)
                 wandb_dict =  episode_ma_returns_dict | episode_returns_dict
-                wandb_dict['frame'] = clock.get('frame')
+                wandb_dict['frame'] = train_clock.get('frame')
                 wandb_session.log(wandb_dict)
 
-            logger.info(f"{TRAINING_STR}  instance: {int(clock.get('frame') / params.rl_params.frames_per_batch)}")
+            logger.info(f"{TRAINING_STR}  instance: {int(train_clock.get('frame') / params.rl_params.frames_per_batch)}")
             for key, value in episode_returns_dict.items():
-                logger.info(f"{TRAINING_STR} : Frame: {clock.get('frame')} - {key}: {value:.4f}")
+                logger.info(f"{TRAINING_STR} : Frame: {train_clock.get('frame')} - {key}: {value:.4f}")
 
             if agent.started_training:
                 losses_dict = agent.get_losses() #get the tensor losses in a dictionary and the item inside 
                 for key, value in losses_dict.items():
-                    logger.info(f"{TRAINING_STR} : Frame: {clock.get('frame')} - {key}: {value:.4f}")
+                    logger.info(f"{TRAINING_STR} : Frame: {train_clock.get('frame')} - {key}: {value:.4f}")
 
                 if wandb_session:
                     if any(math.isnan(loss) for loss in losses_dict.values()):
@@ -67,23 +68,24 @@ def default_train_agent(agent,
                                          ]
                         error_details = " or ".join(nan_components)
                         wandb_session.run.alert(title="NAN Detected",
-                                        text=f"Nan in {error_details} at frame {clock.get('frame')}",
+                                        text=f"Nan in {error_details} at frame {train_clock.get('frame')}",
                                         level=wandb_session.AlertLevel.ERROR
                                         )
-                        logger.error(f"NaN detected in {error_details} at frame {clock.get('frame')}")
+                        logger.error(f"NaN detected in {error_details} at frame {train_clock.get('frame')}")
                     wandb_session.log(losses_dict)
         
 
 
-        if clock.get('frame') % params.rl_params.save_trainer_interval == 0 and clock.get('frame') >= params.rl_params.init_random_frames:
+        if train_clock.get('frame') % params.rl_params.save_trainer_interval == 0 and train_clock.get('frame') >= params.rl_params.init_random_frames:
             agent.save() # Saves only the weights           
            
-                
-        evaluate(rl_cfg, logger, agent, eval_env, eval_reward_mavg)
+        if train_clock.get('frame') % params.rl_params.evaluation_interval == 0 and train_clock.get('frame') >= params.rl_params.init_random_frames:
+            eval_func(agent, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session, TRAINING_STR)
+            
     
     agent.save()
     train_env.stop_recording()
-    logger.info(f"{TRAINING_STR}  : Frame: {clock.get('frame')} - Training Finished {SUCCESS_STR}" )
+    logger.info(f"{TRAINING_STR}  : Frame: {train_clock.get('frame')} - Training Finished {SUCCESS_STR}" )
 
     
 

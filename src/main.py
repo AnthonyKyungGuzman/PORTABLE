@@ -30,14 +30,13 @@ def main(args):
     if params.use_wandb:
         wandb_session = _wandb_init(params)
 
-    clock = get_clock(params, logger)
     agent = get_agent(params, logger)
     env_class = get_env_class(params, logger)
 
     if params.eval:
-        eval(agent, env_class, clock, params, logger, wandb_session)
+        eval(agent, env_class, params, logger, wandb_session)
     else:
-        train(agent, env_class, clock, params, logger, wandb_session)
+        train(agent, env_class, params, logger, wandb_session)
         
     if wandb_session:
         wandb_session.finish()
