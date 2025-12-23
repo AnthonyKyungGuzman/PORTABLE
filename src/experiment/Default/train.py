@@ -1,8 +1,9 @@
 from tqdm import tqdm
 import torch
+import math
 
-from lib.utils import FIRE_STR, TRAINING_STR, SUCCESS_STR, FIRE_STR
-
+from lib.constants import FIRE_STR, TRAINING_STR, SUCCESS_STR, FIRE_STR
+from lib.utils import update_ma_tracker, get_ma_tracker_avg, get_sim_returns
 
 def default_train_agent(agent,
                         clock,
@@ -14,24 +15,20 @@ def default_train_agent(agent,
                         params,
                         logger,
                         wandb_session = None):
-
-
    
-    if not env_cfg["args"].continue_training:
+    if not params.continue_training:
         agent.save_model()   # Saves the whole NN model
-      
-    
 
     if wandb_session:
         for i, net in enumerate(agent.get_nets()):
             wandb_session.watch(net, idx=i, log='all', log_freq=100, log_graph=True)
         
-    states , _= train_env.reset()
+    states = train_env.reset()
     train_env.start_recording()
     logger.info(f"{TRAINING_STR} : Started Training {FIRE_STR}")
 
-    for i in tqdm(range(rl_cfg['rl']['total_frames'])):
-        agent.tick()
+    for i in tqdm(range(clock.get(unit='max_frame'))):
+        clock.tick('t')
         with torch.no_grad():
             actions = agent.act(states)
         
@@ -42,54 +39,43 @@ def default_train_agent(agent,
 
         if torch.any(dones):
             #logging
-            rewards_train_mavg.add_reward(extras["episode"]["total_avg_return"])
+            update_ma_tracker(params, train_ma_tracker, extras)
 
-            neighbor_reward_mavg.add_reward(extras["episode"]["total_avg_rew_neighbor"])
-            target_reward_mavg.add_reward(extras["episode"]["total_avg_rew_target"])
+        if clock.get('frame') % params.rl_params.log_frames == 0 and clock.get('frame') >= params.rl_params.init_random_frames:
 
-        if agent.get_current_frame() % rl_cfg["rl"]["log_frames"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
+            if wandb_session:
+                episode_ma_returns_dict = get_ma_tracker_avg(params, train_ma_tracker)
+                episode_returns_dict = get_sim_returns(params, extras)
+                wandb_dict =  episode_ma_returns_dict | episode_returns_dict
+                wandb_dict['frame'] = clock.get('frame')
+                wandb_session.log(wandb_dict)
 
-            
-            # obstacle_reward_mavg.add_reward()
-            if env_cfg["args"].wandb:
-                import wandb
-                wandb.log({"return_ma": rewards_train_mavg.get_average(), 
-                        "return_neighbor_ma": neighbor_reward_mavg.get_average(),
-                        #    "reward_obstacle_all_envs_ma": obstacle_reward_mavg.get_global_average(),
-                        "return_target_ma": target_reward_mavg.get_average(),
-                        "return_avg": extras["episode"]["total_avg_return"],
-                        "return_neigh_avg": extras["episode"]["total_avg_rew_neighbor"],
-                        "return_target_avg": extras["episode"]["total_avg_rew_target"],
-                        "frame": agent.get_current_frame(),
-                            })
-            logger.info(f"{TRAINING_STR}  instance: {int(agent.get_current_frame() / rl_cfg["rl"]['frames_per_batch'])}")
-
-            logger.info(f"{TRAINING_STR} : Frame: {agent.get_current_frame()} - return: {extras["episode"]["total_avg_return"]}" )
-            logger.info(f"{TRAINING_STR}  : Frame: {agent.get_current_frame()} - return target: {extras["episode"]["total_avg_rew_target"]}" )
-            logger.info(f"{TRAINING_STR}  : Frame: {agent.get_current_frame()} - return neighbor: {extras["episode"]["total_avg_rew_neighbor"]}" )
+            logger.info(f"{TRAINING_STR}  instance: {int(clock.get('frame') / params.rl_params.frames_per_batch)}")
+            for key, value in episode_returns_dict.items():
+                logger.info(f"{TRAINING_STR} : Frame: {clock.get('frame')} - {key}: {value:.4f}")
 
             if agent.started_training:
-                loss_policy, loss_q_value_1, loss_q_value_2, alpha = agent.get_losses()
-                logger.info(f"{TRAINING_STR}  : Frame: {agent.get_current_frame()} - Policy loss: {loss_policy.item()}" )
-                logger.info(f"{TRAINING_STR}  : Frame: {agent.get_current_frame()} - Q1 loss: {loss_q_value_1.item()}" )
-                logger.info(f"{TRAINING_STR}  : Frame: {agent.get_current_frame()} - Q2 loss: {loss_q_value_2.item()}" )
-                logger.info(f"{TRAINING_STR}  : Frame: {agent.get_current_frame()} - Alpha: {alpha.item()}" )
-                if env_cfg["args"].wandb:
-                    import wandb
-                    if torch.isnan(loss_policy) or torch.isnan(loss_q_value_1) or torch.isnan(loss_q_value_2):
-                        wandb.run.alert(title="NAN Detected",
-                                        text=f"Nan in Loss Policy {loss_policy.item()} or Q1 Loss {loss_q_value_1.item()} or Q2 Loss {loss_q_value_2.item()} at frame {agent.get_current_frame()}",
-                                        level=wandb.AlertLevel.ERROR
+                losses_dict = agent.get_losses() #get the tensor losses in a dictionary and the item inside 
+                for key, value in losses_dict.items():
+                    logger.info(f"{TRAINING_STR} : Frame: {clock.get('frame')} - {key}: {value:.4f}")
+
+                if wandb_session:
+                    if any(math.isnan(loss) for loss in losses_dict.values()):
+                        nan_components = [
+                                            f"{name}: {val.item()}" 
+                                            for name, val in losses_dict.items() 
+                                         ]
+                        error_details = " or ".join(nan_components)
+                        wandb_session.run.alert(title="NAN Detected",
+                                        text=f"Nan in {error_details} at frame {clock.get('frame')}",
+                                        level=wandb_session.AlertLevel.ERROR
                                         )
-                        logger.error(f"NaN detected in policy loss  or q1 loss or q2 loss at frame {agent.get_current_frame()}")
-                    wandb.log({"policy_loss": loss_policy.item(),
-                            "q1_loss": loss_q_value_1.item(),
-                            "q2_loss": loss_q_value_2.item(),
-                            "alpha": alpha.item()})
+                        logger.error(f"NaN detected in {error_details} at frame {clock.get('frame')}")
+                    wandb_session.log(losses_dict)
         
 
 
-        if agent.get_current_frame() % rl_cfg["rl"]["save_trainer_interval"] == 0 and agent.get_current_frame() >= rl_cfg["rl"]["init_random_frames"]:
+        if clock.get('frame') % params.rl_params.save_trainer_interval == 0 and clock.get('frame') >= params.rl_params.init_random_frames:
             agent.save() # Saves only the weights           
            
                 
@@ -97,5 +83,7 @@ def default_train_agent(agent,
     
     agent.save()
     train_env.stop_recording()
+    logger.info(f"{TRAINING_STR}  : Frame: {clock.get('frame')} - Training Finished {SUCCESS_STR}" )
+
     
 

@@ -5,7 +5,7 @@ from types import SimpleNamespace as SN
 import shutil
 
 from lib.utils import parse_bool
-from lib.utils import TRAINING_STR,  EVAL_STR, SUCCESS_STR
+from lib.constants import TRAINING_STR,  EVAL_STR, SUCCESS_STR
 from env.gs_utils import gs_display_settings
 
 def parse_args():

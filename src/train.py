@@ -1,7 +1,5 @@
 from lib.utils import setup_session, get_experiment_func
-from lib.utils import TRAINING_STR
-
-
+from lib.constants import TRAINING_STR
 
 
 def train(agent, env_class, clock, params, logger, wandb_session=None):

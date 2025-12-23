@@ -2,7 +2,7 @@ from eval import eval
 from train import train
 from lib.utils import initialize_system, system_config
 from lib.utils import get_agent, get_env_class, get_clock
-from lib.utils import TRAINING_STR, EVAL_STR, PROJECT_NAME
+from lib.constants import TRAINING_STR, EVAL_STR, PROJECT_NAME
 from params import parse_args, params_config
 
 

@@ -10,7 +10,7 @@ import numpy as np
 from tqdm import tqdm
 
 from lib.utils import setup_session, get_experiment_func
-from lib.utils import EVAL_STR
+from lib.constants import EVAL_STR
 
 def eval(agent, env_class, clock, params, logger, wandb_session=None):
 
