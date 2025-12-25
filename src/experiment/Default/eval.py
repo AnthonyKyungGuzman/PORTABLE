@@ -41,12 +41,11 @@ def default_eval_agent(agent,
                 
                 update_ma_tracker(params, eval_ma_tracker, eval_info)
 
-                eval_env.trajectory_recorder.plot_trajectories(env_idx=0,
-                                                            figure_title=f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
-                                                            show_plot=False,
-                                                            file_name=f"{int(eval_clock.get('frame')/params.rl_params.evaluation_interval)}_ckpt_{episode}_ep")
+                eval_env.trajectory_recorder.plot_trajectories(figure_title=f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
+                                                                show_plot=False,
+                                                                file_name=f"{eval_clock.get('instance')}_ckpt_{episode}_ep")
     
-                eval_env.trajectory_recorder.save_environment_data(env_idx=0, filename=f"{int(eval_clock.get('frame')/params.rl_params.evaluation_interval)}_ckpt_{episode}_ep")
+                eval_env.trajectory_recorder.save_data(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep")
         
         mean_cum_rew = np.mean(cum_rew)
         std_cum_rew = np.std(cum_rew)

@@ -2,7 +2,7 @@ from lib.utils import setup_session, get_experiment_func, get_clock
 from lib.constants import TRAINING_STR
 
 
-def train(agent, env_class, clock, params, logger, wandb_session=None):
+def train(agent, env_class, params, logger, wandb_session=None):
 
     train_env, train_ma_tracker = setup_session(env_class, params, logger, TRAINING_STR, 'train')
     eval_env, eval_ma_tracker = setup_session(env_class, params, logger, TRAINING_STR, 'eval')
