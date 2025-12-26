@@ -9,7 +9,8 @@ import torch
 import numpy as np
 from tqdm import tqdm
 
-from lib.utils import setup_session, get_experiment_func, get_clock
+from lib.core_utils import setup_session, get_clock
+from lib.utils import get_experiment_func
 from lib.constants import EVAL_STR
 
 def eval(agent_class, env_class, params, logger, wandb_session=None):

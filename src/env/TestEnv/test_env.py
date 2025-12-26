@@ -8,8 +8,9 @@ import logging
 
 from typing import Optional, Tuple, Dict
 
+from lib.registry import ENVS_REGISTRY
 
-
+@ENVS_REGISTRY.register("TestEnv")
 class TestEnv(GS_BaseEnv):
 
     def __init__(self, params: SN , mode: str = 'train', logger: Optional[logging.Logger] = None):

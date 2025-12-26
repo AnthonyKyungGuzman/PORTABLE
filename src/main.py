@@ -1,6 +1,6 @@
 from eval import eval
 from train import train
-from lib.utils import initialize_system, system_config
+from lib.core_utils import initialize_system, system_config
 from lib.utils import get_agent_class, get_env_class
 from lib.constants import TRAINING_STR, EVAL_STR, PROJECT_NAME
 from params import parse_args, params_config

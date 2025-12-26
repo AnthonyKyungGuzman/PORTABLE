@@ -5,9 +5,11 @@ from torch.autograd import Variable
 from RL.PI_PH_MARL.PIMARL import PIMARL_actor, PIMARL_qvalue, check_nan
 from RL.PI_PH_MARL.reinforcement_functions import ReplayBuffer
 from types import SimpleNamespace as SN
+
 from lib.constants import ROCKET_STR
+from lib.registry import AGENT_REGISTRY
 
-
+@AGENT_REGISTRY.register("PI_MARL_SAC")
 class PIMARL_SAC():
     def __init__(self, params, logger, clock, mode='train', preprocessor=True, ):
         self.params = params
@@ -368,7 +370,6 @@ class PIMARL_SAC():
                                dones.detach().cpu().numpy())
 
         rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2  = self.train()
-        # self._display_metrics(rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2)
         self.loss_policy = loss_policy
         self.loss_q_value_1 = loss_q_value_1
         self.loss_q_value_2 = loss_q_value_2

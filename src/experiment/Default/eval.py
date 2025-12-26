@@ -1,10 +1,11 @@
 import numpy as np
 import torch
 
+from lib.registry import EXPERIMENT_EVAL_REGISTRY
 from lib.constants import EVAL_STR, TRAINING_STR
-from lib.utils import update_ma_tracker, get_ma_tracker_avg, append_to_numpy
+from lib.core_utils import update_ma_tracker, get_ma_tracker_avg, append_to_numpy, plot_numpy_file
 
-
+@EXPERIMENT_EVAL_REGISTRY.register("DefaultEval")
 def default_eval_agent(agent,
                        eval_env, 
                        eval_ma_tracker, 
@@ -74,6 +75,12 @@ def default_eval_agent(agent,
         append_to_numpy(directory, f"STD_CUM_REWS_{base_name}", std_cum_rew)
         
         eval_env.stop_recording()
+
+        if mode_str == EVAL_STR:
+            plot_numpy_file(directory, f"MEAN_CUM_REWS_{base_name}",
+                            title=f"Mean Cumulative Rewards - {params.rl_params.scenario_name}")
+            plot_numpy_file(directory, f"STD_CUM_REWS_{base_name}",
+                            title=f"Std Cumulative Rewards - {params.rl_params.scenario_name}")
 
 
 

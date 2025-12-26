@@ -4,7 +4,7 @@ import os
 from types import SimpleNamespace as SN
 import shutil
 
-from lib.utils import parse_bool
+from lib.core_utils import parse_bool
 from lib.constants import TRAINING_STR,  EVAL_STR, SUCCESS_STR
 from env.gs_utils import gs_display_settings
 

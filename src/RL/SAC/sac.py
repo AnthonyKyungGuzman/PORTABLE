@@ -1,7 +1,7 @@
 
+from lib.registry import AGENT_REGISTRY
 
-
-
+@AGENT_REGISTRY.register("SAC")
 class SAC():
     def __init__(self, params, logger):
         self.params = params

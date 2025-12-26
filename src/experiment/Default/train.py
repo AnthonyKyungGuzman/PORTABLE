@@ -2,9 +2,12 @@ from tqdm import tqdm
 import torch
 import math
 
-from lib.constants import FIRE_STR, TRAINING_STR, SUCCESS_STR, FIRE_STR
-from lib.utils import update_ma_tracker, get_ma_tracker_avg, get_sim_returns
+from lib.registry import EXPERIMENT_TRAIN_REGISTRY
 
+from lib.constants import FIRE_STR, TRAINING_STR, SUCCESS_STR, FIRE_STR
+from lib.core_utils import update_ma_tracker, get_ma_tracker_avg, get_sim_returns, plot_numpy_file
+
+@EXPERIMENT_TRAIN_REGISTRY.register("DefaultTrain")
 def default_train_agent(agent,
                         train_clock,
                         train_env,
@@ -83,5 +86,12 @@ def default_train_agent(agent,
     agent.save()
     train_env.stop_recording()
     logger.info(f"{TRAINING_STR}  : Frame: {train_clock.get('frame')} - Training Finished {SUCCESS_STR}" )
+
+    directory = params.paths.training_metrics
+    base_name = f"{params.rl_params.scenario_name}_rf_{params.rl_params.init_random_frames}"
+    plot_numpy_file(directory, f"MEAN_CUM_REWS_{base_name}",
+                            title=f"Mean Cumulative Rewards - {params.rl_params.scenario_name}")
+    plot_numpy_file(directory, f"STD_CUM_REWS_{base_name}",
+                        title=f"Std Cumulative Rewards - {params.rl_params.scenario_name}")
 
     
