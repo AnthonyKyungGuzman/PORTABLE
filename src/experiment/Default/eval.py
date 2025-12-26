@@ -13,8 +13,7 @@ def default_eval_agent(agent,
                        logger, 
                        wandb_session = None, 
                        mode_str = EVAL_STR):
-
-
+        
         logger.info(f"{mode_str}:  Starting Evaluation")
 
         eval_env.start_recording()

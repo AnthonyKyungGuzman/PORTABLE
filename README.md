@@ -13,13 +13,13 @@ Trajectory tracker:
  * Remove from many environments
 
 RL_ALGORITHMS:
- - Refactor all config
- - Improve logic in continue training (for buffer, random actions)
- - Remove frame counter from algorithm
- - Add function:
-    - get_nets that returns the nets in a list so they can be debuged in wandb
-    - to_device for every net
-    - returning the losses in a dictionary only value not tensor
+ * Refactor all config
+ * Improve logic in continue training (for buffer, random actions)
+ * Remove frame counter from algorithm
+ * Add function:
+    * get_nets that returns the nets in a list so they can be debuged in wandb
+    * to_device for every net
+    * returning the losses in a dictionary only value not tensor
     
 SIMULATION:
  - Generate returns in SN 

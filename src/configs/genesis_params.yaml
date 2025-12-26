@@ -36,6 +36,7 @@ genesis:
       rho: 3 #max rho value kg/m^2
       scale: [3, 10] #min max scaling 
   env:
+    n_agents: 4 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 2 # length of the size of the squared arena
     ratio_eval: 4 # length of the size of the squared arena during evaluation
     enable_obstacles: False

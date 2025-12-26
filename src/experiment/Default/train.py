@@ -17,9 +17,6 @@ def default_train_agent(agent,
                         logger,
                         wandb_session = None):
    
-    if not params.continue_training:
-        agent.save_model()   # Saves the whole NN model
-
     if wandb_session:
         for i, net in enumerate(agent.get_nets()):
             wandb_session.watch(net, idx=i, log='all', log_freq=100, log_graph=True)
@@ -88,4 +85,3 @@ def default_train_agent(agent,
     logger.info(f"{TRAINING_STR}  : Frame: {train_clock.get('frame')} - Training Finished {SUCCESS_STR}" )
 
     
-
