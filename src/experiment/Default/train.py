@@ -30,8 +30,7 @@ def default_train_agent(agent,
 
     for i in tqdm(range(train_clock.get(unit='max_frame'))):
         train_clock.tick('t')
-        with torch.no_grad():
-            actions = agent.act(states)
+        actions = agent.act(states)
         
         next_states, rewards, dones, extras  = train_env.step(actions)
         agent.update(states, actions, next_states, rewards, dones, extras)

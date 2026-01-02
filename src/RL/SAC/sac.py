@@ -43,38 +43,57 @@ class SAC():
                              "action_dim_per_agent": params.rl_params.n_actions,
                              "batch_size": params.rl_params.batch_size,
                              "num_envs": params.rl_params.n_env,
-                             "actor_hidden_layers": params.rl_params.actor_hidden_layers
+                             "actor_hidden_layers": params.rl_params.actor_hidden_layers,
+                             "is_discrete": params.rl_params.is_discrete,
+                             "n_actions_discrete": params.rl_params.n_actions_discrete if params.rl_params.is_discrete else None
                             }
     
 
         self.critic_config = {"device": params.device,
                               "observation_dim_per_agent": params.rl_params.n_states,
                               "action_dim_per_agent": params.rl_params.n_actions,
-                              "critic_hidden_layers": params.rl_params.critic_hidden_layers
+                              "critic_hidden_layers": params.rl_params.critic_hidden_layers,
+                              "is_discrete": params.rl_params.is_discrete,
+                              "n_actions_discrete": params.rl_params.n_actions_discrete if params.rl_params.is_discrete else None
                              }
 
 
         self.actor = ActorNetwork(self.actor_config["observation_dim_per_agent"], 
                                   self.actor_config["action_dim_per_agent"],
                                   self.actor_config["actor_hidden_layers"],
-                                  self.actor_config["device"])
+                                  self.actor_config["device"],
+                                  self.actor_config["is_discrete"],
+                                  self.actor_config["n_actions_discrete"]
+                                  )
+        
         self.critic_q1 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
                                       self.critic_config["action_dim_per_agent"],
                                       self.critic_config["critic_hidden_layers"],
-                                      self.critic_config["device"])
+                                      self.critic_config["device"],
+                                      self.critic_config["is_discrete"],
+                                      self.critic_config["n_actions_discrete"])
+
         self.critic_q2 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
                                       self.critic_config["action_dim_per_agent"],
                                       self.critic_config["critic_hidden_layers"],
-                                      self.critic_config["device"])
+                                      self.critic_config["device"],
+                                      self.critic_config["is_discrete"],
+                                      self.critic_config["n_actions_discrete"])
+        
         self.critic_target_q1 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
                                              self.critic_config["action_dim_per_agent"],
                                              self.critic_config["critic_hidden_layers"],
-                                             self.critic_config["device"])
+                                             self.critic_config["device"],
+                                             self.critic_config["is_discrete"],
+                                             self.critic_config["n_actions_discrete"])
+        
         self.critic_target_q2 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
                                              self.critic_config["action_dim_per_agent"],
                                              self.critic_config["critic_hidden_layers"],
-                                             self.critic_config["device"])
-
+                                             self.critic_config["device"],
+                                             self.critic_config["is_discrete"],
+                                             self.critic_config["n_actions_discrete"])
+        
         self.critic_target_q1.load_state_dict(self.critic_q1.state_dict())
         self.critic_target_q2.load_state_dict(self.critic_q2.state_dict())
 
@@ -305,7 +324,8 @@ class SAC():
                 self._train_alpha(log_probs)
 
                 # Update target networks
-                self._update_nets()
+                self._update_nets(self.critic_q1, self.critic_target_q1)
+                self._update_nets(self.critic_q2, self.critic_target_q2)
 
                 # Store rewards
                 rb_rewards.append(b_rews.sum(dim=1).mean())
@@ -321,8 +341,8 @@ class SAC():
         self.optimizer_alpha.zero_grad()
         alpha_loss.backward()
 
-        # if self.trainer_config["clip_grad_norm"]:
-        #     torch.nn.utils.clip_grad_norm_(self.log_alpha, self.trainer_config["clip_norm"])
+        if self.trainer_config["clip_grad_norm"]:
+            torch.nn.utils.clip_grad_norm_(self.log_alpha, self.trainer_config["clip_norm"])
         self.optimizer_alpha.step()
 
         self.alpha = self.log_alpha.detach().exp()
@@ -331,13 +351,14 @@ class SAC():
         actions_pred = self.actor(states)
         log_probs = None
         if self.params.rl_params.is_discrete:
-            action_probs = torch.softmax(actions_pred, dim=-1)
+            action_probs = actions_pred
             dist = torch.distributions.Categorical(action_probs)
             actions = dist.sample()
             log_probs = dist.log_prob(actions).unsqueeze(-1)
-            actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["action_dim_per_agent"]).float()
+            actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["n_actions_discrete"]).float()
         else:
-            dist = torch.distributions.Normal(actions_pred, torch.ones_like(actions_pred) * self.params.rl_params.action_std)
+            # action_pred: mean and std
+            dist = torch.distributions.Normal(actions_pred[0], actions_pred[1])
             actions = dist.rsample()
             log_probs = dist.log_prob(actions).sum(-1, keepdim=True)
 
@@ -352,6 +373,78 @@ class SAC():
 
         if self.trainer_config["clip_grad_norm"]:
             torch.nn.utils.clip_grad_norm_(self.actor.parameters(), self.trainer_config["clip_norm"])
+
         self.optimizer_actor.step()
 
         return log_probs, loss_policy
+    
+    def _train_Q_functions(self, states, actions, next_states, rewards, dones):
+        with torch.no_grad():
+            # Compute the target Q value
+            next_actions_pred = self.actor(next_states)
+            log_probs_next = None
+            if self.params.rl_params.is_discrete:
+                action_probs_next = next_actions_pred
+                dist = torch.distributions.Categorical(action_probs_next)
+                next_actions = dist.sample()
+                log_probs_next = dist.log_prob(next_actions).unsqueeze(-1)
+                next_actions = torch.nn.functional.one_hot(next_actions, num_classes=self.actor_config["n_actions_discrete"]).float()
+            else:
+                dist = torch.distributions.Normal(next_actions_pred[0], next_actions_pred[1])
+                next_actions = dist.rsample()
+                log_probs_next = dist.log_prob(next_actions).sum(-1, keepdim=True)
+
+            target_q1_values = self.critic_target_q1(next_states, next_actions)
+            target_q2_values = self.critic_target_q2(next_states, next_actions)
+            target_min_q_values = torch.min(target_q1_values, target_q2_values) - self.alpha * log_probs_next
+
+            q_targets = rewards + (1 - dones) * self.sac_config["gamma"] * target_min_q_values
+
+        # Get current Q estimates
+        current_q1_values = self.critic_q1(states, actions)
+        current_q2_values = self.critic_q2(states, actions)
+
+        # Compute Q-function loss
+        loss_q_value_1 = torch.nn.functional.mse_loss(current_q1_values, q_targets)
+        loss_q_value_2 = torch.nn.functional.mse_loss(current_q2_values, q_targets)
+
+        # Optimize the Q functions
+        self.optimizer_critic_q1.zero_grad()
+        loss_q_value_1.backward()
+        if self.trainer_config["clip_grad_norm"]:
+            torch.nn.utils.clip_grad_norm_(self.critic_q1.parameters(), self.trainer_config["clip_norm"])
+        self.optimizer_critic_q1.step()
+
+        self.optimizer_critic_q2.zero_grad()
+        loss_q_value_2.backward()
+        if self.trainer_config["clip_grad_norm"]:
+            torch.nn.utils.clip_grad_norm_(self.critic_q2.parameters(), self.trainer_config["clip_norm"])
+        self.optimizer_critic_q2.step()
+
+        return loss_q_value_1, loss_q_value_2
+    
+    def act(self, states):
+        self._eval_mode()
+        with torch.no_grad():
+            if self.clock.get('frame') < self.collector_config["init_random_frames"] and self.mode == 'train' and not self.params.continue_training:
+                # Sample random actions
+                if self.params.rl_params.is_discrete:
+                    actions = torch.zeros((states.shape[0], self.actor_config["action_dim_per_agent"], self.actor_config["n_actions_discrete"]), device=self.params.device)
+                    random_actions = torch.randint(0, self.actor_config["n_actions_discrete"], (states.shape[0], self.actor_config["action_dim_per_agent"]), device=self.params.device)
+                    actions.scatter_(2, random_actions.unsqueeze(-1), 1.0)
+                else:
+                    action_dim = self.actor_config["action_dim_per_agent"]
+                    n_agents = self.actor_config["n_agents"]
+                    actions = torch.rand((states.shape[0], n_agents, action_dim), device=self.params.device) * 2 - 1  # Assuming action space is [-1, 1]
+            else:
+                actions_pred = self.actor(states)
+                if self.params.rl_params.is_discrete:
+                    action_probs = actions_pred
+                    dist = torch.distributions.Categorical(action_probs)
+                    actions = dist.sample()
+                    actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["n_actions_discrete"]).float()
+                else:
+                    dist = torch.distributions.Normal(actions_pred[0], actions_pred[1])
+                    actions = dist.mean # Use mean action for evaluation
+        self._train_mode()
+        return actions
