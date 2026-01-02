@@ -35,7 +35,7 @@ class GS_BaseEnv(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def step(self, action: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Dict]:
+    def step(self, action: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, SN]:
         """Executes the action y returns (obs, reward, terminated, truncated, info)."""
         raise NotImplementedError
     

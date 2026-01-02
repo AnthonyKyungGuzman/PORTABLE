@@ -1,0 +1,53 @@
+import torch
+import torch.nn as nn
+
+class MLP(nn.Module):
+    def __init__(self, dimensions, activation=nn.ReLU):
+        super(MLP, self).__init__()
+        
+        layers = []
+        for i in range(len(dimensions) - 1):
+            in_dim = dimensions[i]
+            out_dim = dimensions[i + 1]
+            
+            layers.append(nn.Linear(in_dim, out_dim))
+            
+            if i < len(dimensions) - 2:
+                layers.append(activation())
+        
+        self.model = nn.Sequential(*layers)
+
+    def forward(self, x):
+        return self.model(x)
+    
+class CriticNetwork(nn.Module):
+    def __init__(self, state_dim, action_dim, hidden_dims, device='cpu'):
+        super(CriticNetwork, self).__init__()
+
+        self.state_dim = state_dim
+        self.action_dim = action_dim
+        
+        self.q_net = MLP([state_dim + action_dim] + hidden_dims + [1]).to(device)
+        self.device = device
+
+    def forward(self, state, action):
+        xu = torch.cat([state, action], dim=-1)
+
+        q_value = self.q_net(xu)
+
+        return q_value
+
+class ActorNetwork(nn.Module):
+    def __init__(self, state_dim, action_dim, hidden_dims, device='cpu'):
+        super(ActorNetwork, self).__init__()
+
+        self.state_dim = state_dim
+        self.action_dim = action_dim
+        
+        self.model = MLP([state_dim] + hidden_dims + [action_dim]).to(device)
+        self.device = device
+
+
+    def forward(self, state):
+        return self.model(state)
+

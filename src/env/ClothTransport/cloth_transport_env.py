@@ -2,6 +2,8 @@ import genesis as gs
 import math
 import torch
 import numpy as np
+
+from env.gs_base_env import GS_BaseEnv
 from env.ClothTransport.tracerManager import TracerManager
 from env.ClothTransport.clothManager import ClothManager
 from env.ClothTransport.tracer.tracer import Tracer
@@ -9,14 +11,15 @@ from lib.trackers import TrajectoryRecorder
 
 
 
-class ClothTransportEnv:
+class ClothTransportEnv(GS_BaseEnv):
     GOAL_RADIUS=0.1 #in cm
     GOAL_RADIUS_TRACER = GOAL_RADIUS
     GOAL_RADIUS_OBSTACLE = 1.0  # distance to be apart from obstacle
     MIN_HEIGHT_OBSTACLE_INIT = 0.8 #if obstacles not initialized at minimum this height objects bounce and go away
     OBSTACLE_COLLISION_THRESHOLD = 0.055 #
     TRACER_COLLISION_THRESHOLD = 0.057
-    def __init__(self, env_cfg, rl_cfg, logger, show_viewer=False, eval_mode=False):
+    def __init__(self, params, mode, logger):
+        super().__init__(params, mode, logger)
         
         env_cfg['sim']["visualize_target"] = show_viewer
 
@@ -105,7 +108,7 @@ class ClothTransportEnv:
     def _pre_run_setup(self):
         #Function to wait for the objects to follow the physics and settle down before the simulation starts
 
-        if self.entities_cfg['cloth']['vizualize']:  
+        if self.entities_cfg['cloth']['visualize']:  
             self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
             self.cloth.fix_cloth_particles(tracer_mngr=self.tracer_mngr)
 
@@ -113,7 +116,7 @@ class ClothTransportEnv:
         for i in range(int(load_env_time)):
             if self.env_cfg["visualize_target"]:  
                 self.target.set_pos(self.commands, zero_velocity=True)
-            if self.entities_cfg['cloth']['vizualize']:
+            if self.entities_cfg['cloth']['visualize']:
                 self.cloth.update_motion(tracer_mng=self.tracer_mngr)                
             self.scene.step()
 
@@ -131,7 +134,7 @@ class ClothTransportEnv:
         if len(envs_idx) == 0:
             return
         self.tracer_mngr.reset_tracers(envs_idx)
-        if self.entities_cfg['cloth']['vizualize']:
+        if self.entities_cfg['cloth']['visualize']:
             self.cloth.update_motion(tracer_mng=self.tracer_mngr,envs_idx=envs_idx)
 
         self._resample_obstacles(envs_idx)
@@ -178,7 +181,7 @@ class ClothTransportEnv:
             if self.env_cfg["visualize_target"]:
                 self.target.set_pos(self.commands, zero_velocity=True)
 
-            if self.entities_cfg['cloth']['vizualize']:
+            if self.entities_cfg['cloth']['visualize']:
                 self.cloth.update_motion(tracer_mng=self.tracer_mngr)
 
             if self.entities_cfg['camera']['record']:
@@ -228,7 +231,7 @@ class ClothTransportEnv:
         #     if self.env_cfg["visualize_target"]:
         #         self.target.set_pos(self.commands, zero_velocity=True)
 
-        #     if self.entities_cfg['cloth']['vizualize']:
+        #     if self.entities_cfg['cloth']['visualize']:
         #         self.cloth.update_motion(tracer_mng=self.tracer_mngr)
 
         #     if self.entities_cfg['camera']['record']:
@@ -310,7 +313,7 @@ class ClothTransportEnv:
         else:
             self.target = None
 
-        self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.entities_cfg['cloth']['vizualize'])
+        self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.entities_cfg['cloth']['visualize'])
         self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.num_agents, num_envs=self.num_envs, comm_radius=self.rl_cfg['communication_radius'])
         
     def _add_camera(self):

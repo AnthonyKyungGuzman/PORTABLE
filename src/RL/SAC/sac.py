@@ -1,15 +1,357 @@
 
+import os
+from types import SimpleNamespace as SN
+import torch
+import numpy as np
+
 from lib.registry import AGENT_REGISTRY
+from lib.constants import ROCKET_STR
+
+from RL.SAC.models import ActorNetwork, CriticNetwork
+from RL.SAC.rl_utils import ReplayBuffer
 
 @AGENT_REGISTRY.register("SAC")
 class SAC():
-    def __init__(self, params, logger):
+    def __init__(self, params, logger, clock, mode='train' ):
         self.params = params
-        print("DUMMY SAC CLASS INIT")
+
+        self.logger = logger
+        self.clock = clock
+
+        self.paths = SN()
+        self.paths.algorithm =  params.paths.rl_algorithm + "/" + params.rl_params.algorithm
+        os.makedirs(self.paths.algorithm , exist_ok=True)
+
+        self.paths.nets = self.paths.algorithm + "/nets"
+        os.makedirs(self.paths.nets, exist_ok=True)
+
+        self.paths.actor = self.paths.nets + "/actor_nets"
+        os.makedirs(self.paths.actor,  exist_ok=True)
+
+        self.paths.q = self.paths.nets+"/q_nets"
+        os.makedirs(self.paths.q,  exist_ok=True)
+
+        self.paths.q_target = self.paths.nets+"/q_target_nets"
+        os.makedirs(self.paths.q_target,  exist_ok=True)
+
+        # In training mode or eval mode
+        self.mode = mode
+
+        self.actor_config = {"device": params.device,
+                             "n_agents": params.rl_params.n_agents,
+                             "observation_dim_per_agent": params.rl_params.n_states,
+                             "action_dim_per_agent": params.rl_params.n_actions,
+                             "batch_size": params.rl_params.batch_size,
+                             "num_envs": params.rl_params.n_env,
+                             "actor_hidden_layers": params.rl_params.actor_hidden_layers
+                            }
+    
+
+        self.critic_config = {"device": params.device,
+                              "observation_dim_per_agent": params.rl_params.n_states,
+                              "action_dim_per_agent": params.rl_params.n_actions,
+                              "critic_hidden_layers": params.rl_params.critic_hidden_layers
+                             }
+
+
+        self.actor = ActorNetwork(self.actor_config["observation_dim_per_agent"], 
+                                  self.actor_config["action_dim_per_agent"],
+                                  self.actor_config["actor_hidden_layers"],
+                                  self.actor_config["device"])
+        self.critic_q1 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
+                                      self.critic_config["action_dim_per_agent"],
+                                      self.critic_config["critic_hidden_layers"],
+                                      self.critic_config["device"])
+        self.critic_q2 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
+                                      self.critic_config["action_dim_per_agent"],
+                                      self.critic_config["critic_hidden_layers"],
+                                      self.critic_config["device"])
+        self.critic_target_q1 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
+                                             self.critic_config["action_dim_per_agent"],
+                                             self.critic_config["critic_hidden_layers"],
+                                             self.critic_config["device"])
+        self.critic_target_q2 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
+                                             self.critic_config["action_dim_per_agent"],
+                                             self.critic_config["critic_hidden_layers"],
+                                             self.critic_config["device"])
+
+        self.critic_target_q1.load_state_dict(self.critic_q1.state_dict())
+        self.critic_target_q2.load_state_dict(self.critic_q2.state_dict())
+
+        self.optimizer_actor = torch.optim.Adam(self.actor.parameters(), float(self.params.rl_params.lr))
+        self.optimizer_critic_q1 = torch.optim.Adam(self.critic_q1.parameters(), float(self.params.rl_params.lr))
+        self.optimizer_critic_q2 = torch.optim.Adam(self.critic_q2.parameters(), float(self.params.rl_params.lr))
+
+        """ Setup Collector """
+        self.collector_config = {
+            # Time-length of a batch. reset_at_each_iter and frames_per_batch == n_steps_max are
+            # equivalent configurations.
+            "frames_per_batch": params.rl_params.frames_per_batch,
+            # Number of frames for which the policy is ignored before it is called.
+            # This feature is mainly intended to be used in offline/model-based settings,
+            # where a batch of random trajectories can be used to initialize training.
+            # default=-1 (i.e. no random frames)
+            "init_random_frames": params.rl_params.init_random_frames,
+            # The device on which the policy will be placed. If it differs from the input
+            # policy device, the update_policy_weights_() method should be queried at
+            # appropriate times during the training loop to accommodate for the lag between
+            # parameter configuration at various times. default = None
+            # (i.e. policy is kept on its original device)
+            "device": params.device
+            }
+        
+        self.started_training = False
+
+        self._continue_training()
+        
+        # Define losses for logging purposes
+        self.loss_policy, self.loss_q_value_1, self.loss_q_value_2, self.alpha, self.train_returns = None, None, None, None, None
+        self._eval_mode()
+        if self.mode == 'eval':
+            return
+
+        # temperature variable to be learned, and its target entropy
+        self.log_alpha = torch.zeros(1, requires_grad=True, device=self.actor.device)
+        self.alpha = self.log_alpha.detach().exp()
+        if self.params.rl_params.is_discrete:
+            self.target_entropy = - self.actor_config["action_dim_per_agent"]
+        else:
+            self.target_entropy = - np.product(self.actor_config["action_dim_per_agent"])
+
+
+        self.sac_config = {"gamma": params.rl_params.gamma,
+                    "tau": params.rl_params.tau,
+                    "alpha": params.rl_params.alpha,
+                    "lr": params.rl_params.lr,
+                    "lr_alpha": params.rl_params.lr_alpha
+                    }
+        
+        self.optimizer_alpha = torch.optim.Adam([self.log_alpha], self.sac_config["lr_alpha"])
+
+        """ Setup Replay Buffer """
+        self.replay_buffer = ReplayBuffer( self.params.rl_params.n_states * self.params.rl_params.n_agents,
+                                           self.params.rl_params.n_actions * self.params.rl_params.n_agents,
+                                           self.params.rl_params.n_env,
+                                           self.params.rl_params.n_agents,
+                                           self.params.rl_params.max_size,
+                                           self.params.device
+                                        )
+
+        """ Setup explorer """
+        self.exploration_process_noise_config = {   "num_envs": self.params.rl_params.n_env,
+                                                    "num_agents": self.params.rl_params.n_agents,
+                                                    "action_dim_per_agent": self.params.rl_params.n_actions
+                                                }
+
+        """ Setup Trainer """
+        self.trainer_config = { #  Number of optimization steps per collection of data. A trainer works as follows: a main loop
+                                #  collects batches of data (epoch loop), and a sub-loop (training loop) performs model updates
+                                #  in between two collections of data. Default is 500
+                                "optim_steps_per_batch": self.params.rl_params.optim_steps_per_batch,
+                                # If True, the gradients will be clipped based on the total norm of the model parameters.
+                                # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).
+                                # Default is True.
+                                "clip_grad_norm": self.params.rl_params.clip_grad_norm,
+                                # Value to be used for clipping gradients. Default is 100.0.
+                                "clip_norm": self.params.rl_params.clip_norm,
+                                # How often the trainer should be saved to disk. Default is 10000.
+                                "save_trainer_interval": self.params.rl_params.save_trainer_interval
+                            }
+        self.save_model()
 
         #if eval or continue_training #load weights and setup to device
 
+    def _continue_training(self):
+        if self.params.continue_training:
+            self.load(self.params.checkpoint)
+            self.collector_config["init_random_frames"] += self.params.checkpoint
+
+    
+    def _eval_mode(self):
+        self.actor.eval()
+        self.critic_q1.eval()
+        self.critic_q2.eval()
+
+    def _train_mode(self):
+        self.actor.train()
+        self.critic_q1.train()
+        self.critic_q2.train()
+
 
     def get_nets(self):
-        #should return a list of nets used in the algorithm (actor, q1, q2, q1_target, q2_target)
-        pass
+        nets_list = [self.critic_target_q1,
+                     self.critic_target_q2,
+                     self.critic_q1,
+                     self.critic_q2,
+                     self.actor]
+
+        return nets_list
+
+
+    def save_model(self):
+        # Save model
+        torch.save(self.critic_target_q1, self.paths.q_target+'/q_value_target_net_1_model.pth')
+        torch.save(self.critic_target_q2, self.paths.q_target+'/q_value_target_net_2_model.pth')
+        torch.save(self.critic_q1, self.paths.q+'/q_value_net_1_model.pth')
+        torch.save(self.critic_q2, self.paths.q+'/q_value_net_2_model.pth')
+        torch.save(self.actor, self.paths.actor+'/actor_net_model.pth')
+
+    
+    def save(self):
+        # Save weights
+        torch.save(self.critic_target_q1.state_dict(), self.paths.q_target+'/q_value_target_net_1_'+str(self.clock.get('frame'))+'.pth')
+        torch.save(self.critic_target_q2.state_dict(), self.paths.q_target+'/q_value_target_net_2_'+str(self.clock.get('frame'))+'.pth')
+        torch.save(self.critic_q1.state_dict(), self.paths.q+'/q_value_net_1_'+str(self.clock.get('frame'))+'.pth')
+        torch.save(self.critic_q2.state_dict(), self.paths.q+'/q_value_net_2_'+str(self.clock.get('frame'))+'.pth')
+        torch.save(self.actor.state_dict(), self.paths.actor+'/actor_net_'+str(self.clock.get('frame'))+'.pth')
+
+    def get_losses(self):
+        losses_dict = {'Policy Loss': self.loss_policy.item(),
+                       'Q1 Loss': self.loss_q_value_1.item(),
+                       'Q2 Loss': self.loss_q_value_2.item(),
+                       'Train Return': (self.train_returns).item(), 
+                       'Alpha': self.alpha.item()}
+        return losses_dict
+    
+    def load(self,ckpt):
+
+        # Load NN Model
+        targets_1_file_model = self.paths.q_target + '/q_value_target_net_1_model.pth'
+        targets_2_file_model = self.paths.q_target + '/q_value_target_net_2_model.pth'
+        q_1_file_model = self.paths.q + '/q_value_net_1_model.pth'
+        q_2_file_model = self.paths.q + '/q_value_net_2_model.pth'
+        actor_file_model = self.paths.actor + '/actor_net_model.pth'
+
+        self.critic_q1 = torch.load(q_1_file_model, map_location=self.params.device, weights_only=False)
+        self.critic_q2 = torch.load(q_2_file_model, map_location=self.params.device, weights_only=False)
+        self.critic_target_q1 = torch.load(targets_1_file_model, map_location=self.params.device, weights_only=False)
+        self.critic_target_q2 = torch.load(targets_2_file_model, map_location=self.params.device, weights_only=False)
+        self.actor = torch.load(actor_file_model, map_location=self.params.device, weights_only=False)
+
+        # Load NN weights
+        targets_1_file = self.paths.q_target+'/q_value_target_net_1_'+str(ckpt)+'.pth'
+        targets_2_file = self.paths.q_target+'/q_value_target_net_2_'+str(ckpt)+'.pth'
+        q_1_file = self.paths.q+'/q_value_net_1_'+str(ckpt)+'.pth'
+        q_2_file = self.paths.q+'/q_value_net_2_'+str(ckpt)+'.pth'
+        actor_file = self.paths.actor+'/actor_net_'+str(ckpt)+'.pth'
+
+        self.actor.load_state_dict(torch.load(actor_file, map_location=self.params.device, weights_only=True))
+        self.critic_q1.load_state_dict(torch.load(q_1_file, map_location=self.params.device, weights_only=True))
+        self.critic_q2.load_state_dict(torch.load(q_2_file, map_location=self.params.device, weights_only=True))
+        self.critic_target_q1.load_state_dict(torch.load(targets_1_file, map_location=self.params.device, weights_only=True))
+        self.critic_target_q2.load_state_dict(torch.load(targets_2_file, map_location=self.params.device, weights_only=True))
+        self.logger.info(f"Loaded SAC agent from checkpoint {ckpt}")
+
+        self._nets_to_device()
+
+    
+    def _nets_to_device(self):
+        self.actor.model.to(self.params.device)
+        self.critic_q1.q_net.to(self.params.device)
+        self.critic_q2.q_net.to(self.params.device)
+        self.critic_target_q1.q_net.to(self.params.device)
+        self.critic_target_q2.q_net.to(self.params.device)
+
+    
+    def _update_nets(self, net, target_net):
+        for param, target_param in zip(net.parameters(), target_net.parameters()):
+            target_param.data.copy_(self.sac_config["tau"] * param.data + (1 - self.sac_config["tau"]) * target_param.data)
+
+
+
+    def update(self, states, actions, next_states, rews, dones, info ):
+        # Update replay buffer with the new experiences
+        self.replay_buffer.add(states.detach().cpu().numpy(),
+                               actions.detach().cpu().numpy(),
+                               rews.detach().cpu().numpy(),
+                               next_states.detach().cpu().numpy(),
+                               dones.detach().cpu().numpy())
+
+        rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2  = self.train()
+        self.loss_policy = loss_policy
+        self.loss_q_value_1 = loss_q_value_1
+        self.loss_q_value_2 = loss_q_value_2
+        # self.alpha # updated in _train_alpha
+        self.train_returns = rb_rewards[-1]
+
+    
+    def train(self):
+        # Store rewards for checking purposes
+        rb_rewards = []
+        loss_policy = None
+        loss_q_value_1 = None
+        loss_q_value_2 = None
+        # If it is time to update
+        if self.clock.get('frame') % self.params.rl_params.frames_per_batch == 0 and self.clock.get('frame') >= self.collector_config["init_random_frames"]:
+
+            # Networks now train
+            self._train_mode()
+            if not self.started_training:
+                self.logger.info(f"Started training {ROCKET_STR}")
+                self.started_training = True
+
+            for iteration in range(self.trainer_config["optim_steps_per_batch"]):
+
+                # Randomly sample a batch of transitions according to the prioritized replay buffer
+                b_obs, b_actions, b_rews, b_next_obs, b_dones = self.replay_buffer.sample(self.params.rl_params.batch_size)
+     
+                # Compute targets for the Q functions and update Q-functions by one step gradient descent
+                loss_q_value_1, loss_q_value_2 = self._train_Q_functions(b_obs,b_actions,b_next_obs,b_rews,b_dones)
+
+                # Update policy by one step gradient descent
+                log_probs, loss_policy = self._train_actor(b_obs)
+
+                # Update SAC temperature
+                self._train_alpha(log_probs)
+
+                # Update target networks
+                self._update_nets()
+
+                # Store rewards
+                rb_rewards.append(b_rews.sum(dim=1).mean())
+
+            # Networks stop to train
+            self._eval_mode()
+        return rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2
+    
+
+    def _train_alpha(self, log_probs):
+        alpha_loss = - (self.log_alpha * (log_probs.detach() + self.target_entropy)).mean()
+
+        self.optimizer_alpha.zero_grad()
+        alpha_loss.backward()
+
+        # if self.trainer_config["clip_grad_norm"]:
+        #     torch.nn.utils.clip_grad_norm_(self.log_alpha, self.trainer_config["clip_norm"])
+        self.optimizer_alpha.step()
+
+        self.alpha = self.log_alpha.detach().exp()
+    
+    def _train_actor(self, states):
+        actions_pred = self.actor(states)
+        log_probs = None
+        if self.params.rl_params.is_discrete:
+            action_probs = torch.softmax(actions_pred, dim=-1)
+            dist = torch.distributions.Categorical(action_probs)
+            actions = dist.sample()
+            log_probs = dist.log_prob(actions).unsqueeze(-1)
+            actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["action_dim_per_agent"]).float()
+        else:
+            dist = torch.distributions.Normal(actions_pred, torch.ones_like(actions_pred) * self.params.rl_params.action_std)
+            actions = dist.rsample()
+            log_probs = dist.log_prob(actions).sum(-1, keepdim=True)
+
+        q1_values = self.critic_q1(states, actions)
+        q2_values = self.critic_q2(states, actions)
+        min_q_values = torch.min(q1_values, q2_values)
+
+        loss_policy = (self.alpha * log_probs - min_q_values).mean()
+
+        self.optimizer_actor.zero_grad()
+        loss_policy.backward()
+
+        if self.trainer_config["clip_grad_norm"]:
+            torch.nn.utils.clip_grad_norm_(self.actor.parameters(), self.trainer_config["clip_norm"])
+        self.optimizer_actor.step()
+
+        return log_probs, loss_policy

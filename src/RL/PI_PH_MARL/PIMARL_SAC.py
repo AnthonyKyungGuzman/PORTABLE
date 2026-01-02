@@ -11,7 +11,7 @@ from lib.registry import AGENT_REGISTRY
 
 @AGENT_REGISTRY.register("PI_MARL_SAC")
 class PIMARL_SAC():
-    def __init__(self, params, logger, clock, mode='train', preprocessor=True, ):
+    def __init__(self, params, logger, clock, mode='train', preprocessor=True ):
         self.params = params
         self.logger = logger
         self.clock = clock
