@@ -30,6 +30,7 @@ rl:
 
   action_scaling: 1.0
 
+  communication_radius: 3.0            # Communication radius between agents
   scenario_name: "cloth_transport_target"
   log_frames:  1000               # Total number of frames before it logs again
  

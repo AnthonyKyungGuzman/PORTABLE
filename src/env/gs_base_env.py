@@ -13,6 +13,7 @@ class GS_BaseEnv(ABC):
         self.params = params
         self.mode = mode
         self.logger = logging.getLogger(__name__) if logger == None else logger
+        self.device = params.device
         
         self._configure_mode()
 

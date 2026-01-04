@@ -2,12 +2,14 @@ import genesis as gs
 import math
 import torch
 import numpy as np
+from types import SimpleNamespace as SN
 
 from env.gs_base_env import GS_BaseEnv
-from env.ClothTransport.tracerManager import TracerManager
+from env.ClothTransport.rover_manager import RoverManager
 from env.ClothTransport.clothManager import ClothManager
 from env.ClothTransport.tracer.tracer import Tracer
 from lib.trackers import TrajectoryRecorder
+
 
 
 
@@ -20,39 +22,20 @@ class ClothTransportEnv(GS_BaseEnv):
     TRACER_COLLISION_THRESHOLD = 0.057
     def __init__(self, params, mode, logger):
         super().__init__(params, mode, logger)
-        
-        env_cfg['sim']["visualize_target"] = show_viewer
+        # configure mode function called in base init
 
-        self.env_cfg = env_cfg['sim']
-        self.rl_cfg = rl_cfg['rl']
-        self.reward_cfg = rl_cfg['rl']['reward']
-        self.entities_cfg = env_cfg['sim']['entities']
-        self.logger = logger
-        self.info = {}
-
-        self.eval_mode = eval_mode
-                
-        self.num_envs = self.rl_cfg['n_env_eval'] if eval_mode else self.rl_cfg['n_env']
-        self.num_states = self.rl_cfg['n_states']
-        self.num_actions = self.rl_cfg['n_actions']
-        self.num_agents = self.rl_cfg['num_agents_eval'] if eval_mode else self.rl_cfg['n_agents']
-
-        self.device = gs.device
         self.rendered_env_num = min(5, self.num_envs)
-
-        self.dt = self.env_cfg['dt']
-        episode_length = self.rl_cfg["max_steps_per_episode_eval"] if self.eval_mode else  self.rl_cfg["max_steps_per_episode"]
-        self.max_episode_length = episode_length #math.ceil(episode_length / self.dt) # max lenght in step of the simulation
-
+        self.dt = self.env_cfg.dt
+        
         # create scene
         self.scene = gs.Scene(
-            sim_options=gs.options.SimOptions(dt=self.dt, substeps=self.env_cfg['dt_substeps']),
+            sim_options=gs.options.SimOptions(dt=self.dt, substeps=self.env_cfg.dt_substeps),
             viewer_options=gs.options.ViewerOptions(
-                max_FPS         = self.env_cfg["max_FPS"],
-                res             = (self.env_cfg["cam_res"][0], self.env_cfg["cam_res"][1]),
-                camera_pos      = self.env_cfg['cam_pos'],
-                camera_lookat   = self.env_cfg['cam_lookat'],
-                camera_fov      = self.env_cfg['cam_fov'],
+                max_FPS         = self.env_cfg.max_FPS,
+                res             = (self.env_cfg.cam_res[0], self.env_cfg.cam_res[1]),
+                camera_pos      = self.env_cfg.cam_pos,
+                camera_lookat   = self.env_cfg.cam_lookat,
+                camera_fov      = self.env_cfg.cam_fov,
             ),
             vis_options = gs.options.VisOptions(rendered_envs_idx=list(range(self.rendered_env_num))),
             rigid_options=gs.options.RigidOptions(
@@ -61,13 +44,13 @@ class ClothTransportEnv(GS_BaseEnv):
                 enable_collision=True,
                 enable_joint_limit=True,
             ),
-            show_viewer=show_viewer,
+            show_viewer= self.env_cfg.show_viewer,
         )
         
         self._add_camera()
         self._add_scene_entities()
 
-        self.num_agents = self.tracer_mngr.get_agents_num()
+        self.num_agents = self.rover_mngr.get_rovers_num() # get number of rovers, they might have changed when creating the rover manager due to the cloth size
 
         self._env_setup()
         if self.eval_mode:
@@ -107,18 +90,44 @@ class ClothTransportEnv(GS_BaseEnv):
      
     def _pre_run_setup(self):
         #Function to wait for the objects to follow the physics and settle down before the simulation starts
-
-        if self.entities_cfg['cloth']['visualize']:  
-            self.cloth.get_cloth_closest_particle_to_robot_sphere(self.tracer_mngr)
-            self.cloth.fix_cloth_particles(tracer_mngr=self.tracer_mngr)
+        if self.entities_cfg.cloth.visualize:  
+            self.cloth.get_cloth_closest_particle_to_robot_sphere(self.rover_mngr)
+            self.cloth.fix_cloth_particles(rover_mngr=self.rover_mngr)
 
         load_env_time = 1/(self.dt*10)
         for i in range(int(load_env_time)):
-            if self.env_cfg["visualize_target"]:  
+            if self.env_cfg.show_viewer:  
                 self.target.set_pos(self.commands, zero_velocity=True)
-            if self.entities_cfg['cloth']['visualize']:
-                self.cloth.update_motion(tracer_mng=self.tracer_mngr)                
+            if self.entities_cfg.cloth.visualize:
+                self.cloth.update_motion(rover_mngr=self.rover_mngr)                
             self.scene.step()
+
+    def _configure_mode(self) -> None:
+        """Adjust the training environment parameters"""
+
+        self.env_cfg = self.params.genesis_params
+        self.rl_cfg = self.params.rl_params
+        self.reward_cfg = self.rl_cfg.reward
+        self.entities_cfg = self.env_cfg.entities
+        self.info = SN() #dictionary to store env info
+
+        self.num_states = self.rl_cfg.n_states
+        self.num_actions = self.rl_cfg.n_actions
+        self.num_agents = self.env_cfg.env.n_agents 
+
+        match self.mode:
+            case 'train':
+                self.num_envs = self.rl_cfg.n_env
+                self.num_rl_agents = self.rl_cfg.n_agents
+                self.max_episode_length  = self.rl_cfg.max_steps_per_episode
+            case 'eval':
+                self.num_envs = self.rl_cfg.n_env_eval  
+                self.num_rl_agents = self.rl_cfg.num_agents_eval     
+                self.max_episode_length  = self.rl_cfg.max_steps_per_episode_eval 
+            case 'test':
+                pass
+            case _:
+                pass
 
     
     def reset(self):
@@ -227,48 +236,7 @@ class ClothTransportEnv(GS_BaseEnv):
         self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
         return envs_states, total_reward.squeeze(-1), reset_envs_idx, self.extras
-
-        #     if self.env_cfg["visualize_target"]:
-        #         self.target.set_pos(self.commands, zero_velocity=True)
-
-        #     if self.entities_cfg['cloth']['visualize']:
-        #         self.cloth.update_motion(tracer_mng=self.tracer_mngr)
-
-        #     if self.entities_cfg['camera']['record']:
-        #         for i in range(len(self.entities_cfg['camera']['pos'])):
-        #             self.camera[i].render()
-
-        #     self.scene.step()
-
-        #     self.episode_length_buf += 1
-        #     states = self._get_states()
-        #     rewards = self._rewards()
-
-        #     self.episode_return_per_agent += rewards
-        #     self.episode_return += torch.sum(torch.sum(rewards,dim=-1),dim=-1)
-        #     _, collision_envs_idx = self._check_collisions()
-        #     _,_,_, dones_envs_idx = self._at_target()
-
-        #     timeout_envs_idx = (self.episode_length_buf > self.max_episode_length)
-
-        #     self.extras["times_out"] = timeout_envs_idx.nonzero(as_tuple=False).reshape(-1)
-        #     self.extras["collisions"] = collision_envs_idx.nonzero(as_tuple=False).reshape(-1)
-        #     self.extras["dones"] = dones_envs_idx.nonzero(as_tuple=False).reshape(-1)
-        #     self.extras["states"] = states
-        #     self.extras["actions"] = actions
-
-        #     reset_envs_idx = collision_envs_idx | dones_envs_idx | timeout_envs_idx
-
-        #     if torch.all(reset_envs_idx):
-        #         break
-
-        # if not self.eval_mode:
-        #     self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
-
-        # if self.eval_mode:
-        #     self.trajectory_recorder.record_step(current_rover_positions=self.tracer_mngr.get_tracers_pos(to_tensor=True, mode='2d'))
-
-        # return states, rewards.squeeze(-1), reset_envs_idx, self.extras      
+  
 
     def start_recording(self):
         if self.entities_cfg['camera']['record']:
@@ -295,7 +263,7 @@ class ClothTransportEnv(GS_BaseEnv):
         self.scene.add_entity(gs.morphs.Plane())
 
         # add target
-        if self.env_cfg["visualize_target"]:  
+        if self.env_cfg.show_viewer:
             self.target = self.scene.add_entity(
                 morph=gs.morphs.Mesh(
                     file="meshes/sphere.obj",
@@ -313,18 +281,18 @@ class ClothTransportEnv(GS_BaseEnv):
         else:
             self.target = None
 
-        self.cloth = ClothManager(self.scene,self.entities_cfg, position=(0,0), display=self.entities_cfg['cloth']['visualize'])
-        self.tracer_mngr = TracerManager(self.scene, self.cloth.info, self.logger, num_tracers=self.num_agents, num_envs=self.num_envs, comm_radius=self.rl_cfg['communication_radius'])
+        self.cloth = ClothManager(self.scene, self.entities_cfg, self.num_envs, position=(0,0), display=self.entities_cfg.cloth.visualize)
+        self.rover_mngr = RoverManager(self.scene, self.cloth.info, self.logger, num_rovers=self.num_agents, num_envs=self.num_envs, comm_radius=self.rl_cfg.communication_radius)
         
     def _add_camera(self):
-        if self.env_cfg["visualize_target"]:
+        if self.env_cfg.show_viewer:
             self.camera = []
-            for i in range(len(self.entities_cfg['camera']['pos'])):
+            for i in range(len(self.entities_cfg.camera.pos)):
                 self.camera.append(self.scene.add_camera(res    = (1280, 960),
-                                                         pos    = self.entities_cfg['camera']['pos'][i],
-                                                         lookat = self.entities_cfg['camera']['lookat'][i],
+                                                         pos    = self.entities_cfg.camera.pos[i],
+                                                         lookat = self.entities_cfg.camera.lookat[i],
                                                          fov    = 30,
-                                                         GUI    = self.entities_cfg['camera']['render']
+                                                         GUI    = self.entities_cfg.camera.render
                                                         )
                                     )
             
