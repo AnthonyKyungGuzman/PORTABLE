@@ -120,15 +120,15 @@ RL_ALGORITHMS:
     * get_nets that returns the nets in a list so they can be debuged in wandb
     * to_device for every net
     * returning the losses in a dictionary only value not tensor
- - Program SAC RL
+ * Program SAC RL
 
 SIMULATION:
  - Generate returns in SN 
  - Add configure mode
  - Improve logic to enable and disable obstacles
  - See how to detect collisions with genesis
- - Use a simpler rover (omnidirectional) - less joints faster simulation
- - Return type in step function change from dict to SN
+ * Use a simpler rover (omnidirectional) - less joints faster simulation
+ * Return type in step function change from dict to SN
 
 UTILS:
  * Create function that plots the returns from the numpy file (create it so it can be called in experiment of after experiment)

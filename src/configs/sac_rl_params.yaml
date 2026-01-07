@@ -6,13 +6,14 @@ rl:
   n_actions: 2                           # Number of actions per agent
   n_states: 13                           # Number of states per agent
   n_agents: 4                            # Number of agents per environment to be controlled by RL
+  n_agent_id: 0                         # Number of values to identify each agent (e.g. one-hot encoding) 
   n_env: 1000                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
   max_steps_per_episode: 1000             # Taking into account the amount of skipping frames
   reward:
-    type: ["target","neighbor"] #["neighbor","obstacles","target"]
+    type: ["target","obstacles"] #["neighbor","obstacles","target"]
     distances:          #rho parameters from paper
-      safe: 0.7           # m of radius
+      safe: 0.2           # m of radius
       obs: 3.0            # m of allowed distance to get near the obstacle
       goal: 0.45         # cm to state that the goal is achieved 
     weights:
@@ -68,6 +69,7 @@ rl:
 
   # Evaluation
   num_agents_eval: 4              # Number of agents for evaluation
+  n_agent_id_eval: 0                         # Number of values to identify each agent (e.g. one-hot encoding) 
   desired_frame: 1900000          # Frame from which restore the actor network for evaluation
   max_frames_eval: 3000            # Max number of steps for the evaluation run
   max_steps_per_episode_eval: 3000            # Max number of steps in simulation for the evaluation run

@@ -17,8 +17,11 @@ class KobukiBase():
     WHEEL_RADIUS=0.035
     TRACK_WIDTH=0.23 # Distance between wheels
     DIM = [RADIUS, RADIUS, LENGHT] #x,y,z dimensions 
-    # z_starting_value = 0.15 #distance above the ground so it does not get stuck
     JOINT_NAMES = ['wheel_right_joint', 'wheel_left_joint'] #TODO: get joint names from URDF
+    OBSTACLE_KEEP_OUT_RADIUS = 1 #radius in which the obstacles cannot be near the kobuki
+    MIN_TARGET_PROXIMITY = 1 + RADIUS #minimum distance from target to kobuki
+    # z_starting_value = 0.15 #distance above the ground so it does not get stuck
+    
 
     def get_wheel_velocities(self, vel):
         v_linear, v_angular = vel[:,:,0], vel[:,:,1]

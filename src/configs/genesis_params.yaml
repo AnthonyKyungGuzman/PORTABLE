@@ -34,7 +34,7 @@ genesis:
       visualize: False
       n_cloths: 1 # max number of cloths (NOT WROKING simulator can't have heterogenous simulations)
       rho: 5 #kg/m^2
-      scale: [2.63, 2.63] # scale in x and y direction 
+      scale: [5.26, 5.26] # scale in x and y direction 
   env:
     n_agents: 4 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 2 # length of the size of the squared arena
