@@ -79,5 +79,5 @@ rl:
   actor_hidden_layers: [256, 256]    # Hidden layers for the actor network
   critic_hidden_layers: [256, 256]   # Hidden layers for the critic network
 
-  is_discrete: False               # Whether the action space is discrete or continuous
-  n_actions_discrete: 5            # Number of discrete actions per action dimension (only if is_discrete is True)
+  is_discrete: True               # Whether the action space is discrete or continuous
+  n_actions_discrete: [3,5]            # Number of discrete actions per action dimension (only if is_discrete is True)

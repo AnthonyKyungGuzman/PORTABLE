@@ -123,10 +123,10 @@ RL_ALGORITHMS:
  * Program SAC RL
 
 SIMULATION:
- - Generate returns in SN 
- - Add configure mode
- - Improve logic to enable and disable obstacles
- - See how to detect collisions with genesis
+ * Generate returns in SN 
+ * Add configure mode
+ * Improve logic to enable and disable obstacles
+ * See how to detect collisions with genesis
  * Use a simpler rover (omnidirectional) - less joints faster simulation
  * Return type in step function change from dict to SN
 

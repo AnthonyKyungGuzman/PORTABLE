@@ -355,7 +355,7 @@ class SAC():
             dist = torch.distributions.Categorical(action_probs)
             actions = dist.sample()
             log_probs = dist.log_prob(actions).unsqueeze(-1)
-            actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["n_actions_discrete"]).float()
+            actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["n_actions_discrete"]).float() #TODO: check if num classes is correct
         else:
             # action_pred: mean and std
             dist = torch.distributions.Normal(actions_pred[0], actions_pred[1])
@@ -388,7 +388,7 @@ class SAC():
                 dist = torch.distributions.Categorical(action_probs_next)
                 next_actions = dist.sample()
                 log_probs_next = dist.log_prob(next_actions).unsqueeze(-1)
-                next_actions = torch.nn.functional.one_hot(next_actions, num_classes=self.actor_config["n_actions_discrete"]).float()
+                next_actions = torch.nn.functional.one_hot(next_actions, num_classes=self.actor_config["n_actions_discrete"]).float() #TODO: check if num classes is correct
             else:
                 dist = torch.distributions.Normal(next_actions_pred[0], next_actions_pred[1])
                 next_actions = dist.rsample()
@@ -428,7 +428,7 @@ class SAC():
         with torch.no_grad():
             if self.clock.get('frame') < self.collector_config["init_random_frames"] and self.mode == 'train' and not self.params.continue_training:
                 # Sample random actions
-                if self.params.rl_params.is_discrete:
+                if self.params.rl_params.is_discrete: #TODO: check how to sample random discrete actions for different n_actions_discrete
                     actions = torch.zeros((states.shape[0], self.actor_config["action_dim_per_agent"], self.actor_config["n_actions_discrete"]), device=self.params.device)
                     random_actions = torch.randint(0, self.actor_config["n_actions_discrete"], (states.shape[0], self.actor_config["action_dim_per_agent"]), device=self.params.device)
                     actions.scatter_(2, random_actions.unsqueeze(-1), 1.0)
@@ -442,7 +442,7 @@ class SAC():
                     action_probs = actions_pred
                     dist = torch.distributions.Categorical(action_probs)
                     actions = dist.sample()
-                    actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["n_actions_discrete"]).float()
+                    actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["n_actions_discrete"]).float() #TODO: check if num classes is correct
                 else:
                     dist = torch.distributions.Normal(actions_pred[0], actions_pred[1])
                     actions = dist.mean # Use mean action for evaluation

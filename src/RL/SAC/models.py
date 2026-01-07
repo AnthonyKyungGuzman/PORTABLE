@@ -28,7 +28,7 @@ class CriticNetwork(nn.Module):
         self.action_dim = action_dim
         self.is_discrete = is_discrete
         if is_discrete:
-            self.action_dim = n_actions_discrete * action_dim
+            self.action_dim = sum(n_actions_discrete)
         self.q_net = MLP([self.state_dim + self.action_dim] + hidden_dims + [1]).to(device)
         self.device = device
 
@@ -52,11 +52,11 @@ class ActorNetwork(nn.Module):
             if len(hidden_dims) > 0:
                 for output in range(self.action_dim):
                     if output == 0:
-                        self.model_out = MLP([hidden_dims[-1]] + [n_actions_discrete]).to(device)
+                        self.model_out = MLP([hidden_dims[-1]] + [n_actions_discrete[output]]).to(device)
                     else:
                         self.model_out = nn.ModuleList(
                             [*self.model_out,
-                             MLP([hidden_dims[-1]] + [n_actions_discrete]).to(device)]
+                             MLP([hidden_dims[-1]] + [n_actions_discrete[output]]).to(device)]
                         )
         else:
             self.model = MLP([self.state_dim] + hidden_dims + [self.action_dim]).to(device)
