@@ -5,24 +5,27 @@ import torch
 from types import SimpleNamespace as SN
 
 kobuki_urdf_files = {
-    "standard": "env/ClothTransport/kobuki/urdf/kobuki.urdf",
-    "no_dae": "env/ClothTransport/kobuki/urdf/kobuki_wo_dae.urdf",
-    "no_dae_no_sensors": "env/ClothTransport/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints.urdf"
+    "standard": "env/ClothTransportDiscreteActions/kobuki/urdf/kobuki.urdf",
+    "no_dae": "env/ClothTransportDiscreteActions/kobuki/urdf/kobuki_wo_dae.urdf",
+    "no_dae_no_sensors": "env/ClothTransportDiscreteActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints.urdf"
     }
 
 class KobukiBase():
     #TODO: get data from URDF file
-    LENGHT=0.10938 
-    RADIUS=0.178
-    WHEEL_RADIUS=0.035
-    TRACK_WIDTH=0.23 # Distance between wheels
+    LENGHT = 0.10938 
+    RADIUS = 0.178
+    WHEEL_RADIUS = 0.035
+    TRACK_WIDTH = 0.23 # Distance between wheels
     DIM = [RADIUS, RADIUS, LENGHT] #x,y,z dimensions 
     JOINT_NAMES = ['wheel_right_joint', 'wheel_left_joint'] #TODO: get joint names from URDF
     OBSTACLE_KEEP_OUT_RADIUS = 1 #radius in which the obstacles cannot be near the kobuki
     MIN_TARGET_PROXIMITY = 1 + RADIUS #minimum distance from target to kobuki
-    # z_starting_value = 0.15 #distance above the ground so it does not get stuck
-    
+    Z_INITIAL_VALUE = LENGHT#distance above the ground so it does not get stuck
 
+    LINEAR_VEL_DISCRETE_ACTIONS = [0.0, 0.5, -0.1]  # m/s
+    ANGULAR_VEL_DISCRETE_ACTIONS = [-1.0, -0.5, 0.0, 0.5, 1.0]  # rad/s
+
+    @classmethod
     def get_wheel_velocities(self, vel):
         v_linear, v_angular = vel[:,:,0], vel[:,:,1]
 
@@ -33,11 +36,19 @@ class KobukiBase():
         right_rad_s = v_right / self.WHEEL_RADIUS
         
         return torch.stack([right_rad_s, left_rad_s], dim=-1)
+    
+    @classmethod
+    def get_discrete_actions(self, actions):
+        linear_vel = torch.tensor(self.LINEAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, :len(self.LINEAR_VEL_DISCRETE_ACTIONS)], dim=1)]
+        angular_vel = torch.tensor(self.ANGULAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, len(self.LINEAR_VEL_DISCRETE_ACTIONS):], dim=1)]
+        return torch.stack([linear_vel, angular_vel], dim=-1)
+
+
 
 
 class Kobuki(KobukiBase):
 
-    def __init__(self, scene, position=(0.0, 0.0, 0.0)):
+    def __init__(self, scene, position=(0.0, 0.0, KobukiBase.Z_INITIAL_VALUE)):
         self.info = SN()
         self.position = position
         self.agent = scene.add_entity(gs.morphs.URDF(file=kobuki_urdf_files['no_dae_no_sensors'],

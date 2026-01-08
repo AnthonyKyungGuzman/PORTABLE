@@ -5,8 +5,8 @@ import numpy as np
 from types import SimpleNamespace as SN
 
 from lib.constants import WARNING_STR
-from env.ClothTransport.kobuki.kobuki import KobukiBase
-from env.ClothTransport.kobuki.kobuki import Kobuki
+from env.ClothTransportDiscreteActions.kobuki.kobuki import KobukiBase
+from env.ClothTransportDiscreteActions.kobuki.kobuki import Kobuki
 
 ROVER_BASE_CLASSES = [KobukiBase]
 ROVER_CLASSES = [Kobuki]
@@ -37,7 +37,7 @@ class RoverManager():
     def _generate_rovers(self, scene, logger):
         positions = self._get_rovers_init_position(logger)
         self.num_rovers = len(positions)
-        self.positions = torch.tensor(np.repeat(self.positions[np.newaxis, :, :], self.num_envs, axis=0), device=gs.device, dtype=gs.tc_float)
+        self.positions = torch.tensor(np.repeat(positions[np.newaxis, :, :], self.num_envs, axis=0), device=gs.device, dtype=gs.tc_float)
         for i in range(self.num_rovers):
             self.rovers.append(ROVER(scene, positions[i]))
      
@@ -154,7 +154,7 @@ class RoverManager():
                         rovers_pos.append(new_pos.tolist())
         # --- 4. Final Output ---
         # Convert the list of positions back to a NumPy array for use
-        z_starting_value = 0.0 #RoverBase z starting value
+        z_starting_value = ROVER_BASE.Z_INITIAL_VALUE #RoverBase z starting value
         return np.hstack([np.array(rovers_pos), np.array(z_starting_value).repeat(len(rovers_pos),axis=0)[:,None]]) #concatenate z value
     
     def get_rovers_num(self):
@@ -193,10 +193,7 @@ class RoverManager():
             rover_pos.append(self.rovers[agent_idx].agent.get_pos())
         if to_tensor:
             rover_pos = torch.stack(rover_pos, dim=0)
-            if self.num_envs == 1:
-                rover_pos.unsqueeze_(0)
-            else:
-                rover_pos.transpose_(0, 1)
+            rover_pos.transpose_(0, 1)
             if mode == '2d':
                 rover_pos = rover_pos[..., :2]
             if env_idx != None:

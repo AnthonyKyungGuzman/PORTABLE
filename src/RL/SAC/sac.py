@@ -138,16 +138,17 @@ class SAC():
             self.target_entropy = - np.product(self.actor_config["action_dim_per_agent"])
 
 
-        self.sac_config = {"gamma": params.rl_params.gamma,
-                    "tau": params.rl_params.tau,
-                    "alpha": params.rl_params.alpha,
-                    "lr": params.rl_params.lr,
-                    "lr_alpha": params.rl_params.lr_alpha
+        self.sac_config = {"gamma": float(params.rl_params.gamma),
+                    "tau": float(params.rl_params.tau),
+                    "alpha": self.alpha,
+                    "lr": float(params.rl_params.lr),
+                    "lr_alpha": float(params.rl_params.lr_alpha)
                     }
         
         self.optimizer_alpha = torch.optim.Adam([self.log_alpha], self.sac_config["lr_alpha"])
 
         """ Setup Replay Buffer """
+        #TODO: Change actions storage for when it is discrete
         self.replay_buffer = ReplayBuffer( self.params.rl_params.n_states * self.params.rl_params.n_agents,
                                            self.params.rl_params.n_actions * self.params.rl_params.n_agents,
                                            self.params.rl_params.n_env,
@@ -429,9 +430,18 @@ class SAC():
             if self.clock.get('frame') < self.collector_config["init_random_frames"] and self.mode == 'train' and not self.params.continue_training:
                 # Sample random actions
                 if self.params.rl_params.is_discrete: #TODO: check how to sample random discrete actions for different n_actions_discrete
-                    actions = torch.zeros((states.shape[0], self.actor_config["action_dim_per_agent"], self.actor_config["n_actions_discrete"]), device=self.params.device)
-                    random_actions = torch.randint(0, self.actor_config["n_actions_discrete"], (states.shape[0], self.actor_config["action_dim_per_agent"]), device=self.params.device)
-                    actions.scatter_(2, random_actions.unsqueeze(-1), 1.0)
+                    if len(self.actor_config["n_actions_discrete"]) == len(set(self.actor_config["n_actions_discrete"])):
+                        actions = []
+                        for action_dim in range(self.actor_config["action_dim_per_agent"]):
+                            one_hot = torch.zeros((states.shape[0], self.actor_config["n_actions_discrete"][action_dim]), device=self.params.device)
+                            indices = torch.randint(0, self.actor_config["n_actions_discrete"][action_dim], (states.shape[0],1), device=self.params.device)
+                            one_hot.scatter_(1, indices, 1.0)
+                            actions.append(one_hot)
+                        actions =torch.cat(actions,dim=-1)
+                    else: #dimension of discrete actions are the same
+                        actions = torch.zeros((states.shape[0], self.actor_config["action_dim_per_agent"], self.actor_config["n_actions_discrete"]), device=self.params.device)
+                        random_actions = torch.randint(0, self.actor_config["n_actions_discrete"], (states.shape[0], self.actor_config["action_dim_per_agent"]), device=self.params.device)
+                        actions.scatter_(2, random_actions.unsqueeze(-1), 1.0)
                 else:
                     action_dim = self.actor_config["action_dim_per_agent"]
                     n_agents = self.actor_config["n_agents"]

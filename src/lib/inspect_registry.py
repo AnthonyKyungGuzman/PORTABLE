@@ -1,15 +1,10 @@
 # inspect_registry.py
 from lib.registry import AGENT_REGISTRY, ENVS_REGISTRY, EXPERIMENT_EVAL_REGISTRY, EXPERIMENT_TRAIN_REGISTRY
-#RL Imports
-import RL.PI_PH_MARL.PIMARL_SAC 
-import RL.SAC.sac
-#Env Imports  
-import env.TestEnv.test_env
-#Experiment Imports
-import experiment.Default.train
-import experiment.Default.eval
 
 
+import RL           
+import env          
+import experiment  
 
 def check_system_readiness():
 

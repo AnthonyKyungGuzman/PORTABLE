@@ -5,6 +5,11 @@ from lib.utils import get_agent_class, get_env_class
 from lib.constants import TRAINING_STR, EVAL_STR, PROJECT_NAME
 from params import parse_args, params_config
 
+#To register all the agents, envs and experiment functions
+import RL
+import env
+import experiment
+
 
 def _wandb_init(params):
     import wandb

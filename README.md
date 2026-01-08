@@ -60,7 +60,7 @@ class SAC():
 '''
 
 ## Registry Inspection
-Given that it is hard to keep track of how many experiments, RL algorithms, environments and experiments are in the structure. We have provided an easier way to see what has been added by importing the path of the file where the decorator has been added to the file src/lib/inspect_registry.py and run the following command:
+Given that it is hard to keep track of how many RL algorithms, environments and experiments are in the structure. We have provided an easier way to see what has been added by running the following command:
 
 '''
 cd src/

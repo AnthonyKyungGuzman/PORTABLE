@@ -49,15 +49,14 @@ class ActorNetwork(nn.Module):
         self.is_discrete = is_discrete
         if is_discrete:
             self.model = MLP([self.state_dim] + hidden_dims).to(device)
+            self.model_out = nn.ModuleList()
+            
             if len(hidden_dims) > 0:
+                last_hidden = hidden_dims[-1]
+                
                 for output in range(self.action_dim):
-                    if output == 0:
-                        self.model_out = MLP([hidden_dims[-1]] + [n_actions_discrete[output]]).to(device)
-                    else:
-                        self.model_out = nn.ModuleList(
-                            [*self.model_out,
-                             MLP([hidden_dims[-1]] + [n_actions_discrete[output]]).to(device)]
-                        )
+                    output_head = MLP([last_hidden] + [n_actions_discrete[output]]).to(device)
+                    self.model_out.append(output_head)
         else:
             self.model = MLP([self.state_dim] + hidden_dims + [self.action_dim]).to(device)
         

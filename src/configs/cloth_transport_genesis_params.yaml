@@ -1,0 +1,47 @@
+
+genesis:
+  env_name: "ClothTransportDiscreteActionsEnv"
+
+  #Init params
+  seed: 993064
+  precision: '32'
+  debug: False
+  logging_level: None # DEBUG, INFO, WARN, ERROR, CRITICAL, param also passed as arg and overrides this value
+  backend: "gpu"
+  logger_verbose_time:  False
+
+  #Sim Options params
+  dt: 0.1
+  dt_substeps: 1
+
+  #Viewer options params
+  cam_fov: 30 
+  cam_res: [1280, 720]
+  max_FPS: 60
+  cam_pos: [15.0, 0.0, 5.0]
+  cam_lookat: [0.0, 0.0, 0.0]
+
+  show_viewer: False # parameter also passed as arg and overrides this value
+
+  entities:
+    camera: 
+      record: False
+      render: False
+      filename: 'video'
+      pos: [[-90, -20, 10], [-95, 0, 10], [-80, 0.0, 5]]
+      lookat: [[-95, 0, 0.5], [-95, 0, 0.5], [-95, 0, 0.5]]
+    cloth:
+      visualize: False
+      n_cloths: 1 # max number of cloths (NOT WROKING simulator can't have heterogenous simulations)
+      rho: 5 #kg/m^2
+      scale: [5.26, 5.26] # scale in x and y direction 
+  env:
+    n_agents: 1 #number of agents to appear in simulation, does not requires to be controller by RL
+    ratio: 2 # length of the size of the squared arena
+    ratio_eval: 4 # length of the size of the squared arena during evaluation
+    enable_obstacles: True
+    max_num_obstacles: 5 # maximum number of obstacles
+    enable_obstacles_eval: False
+    max_num_obstacles_eval: 5 # maximum number of obstacles during evaluation 
+
+
