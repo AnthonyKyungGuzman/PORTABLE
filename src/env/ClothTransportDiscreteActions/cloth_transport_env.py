@@ -22,6 +22,8 @@ class ClothTransportEnv(GS_BaseEnv):
     MIN_DISTANCE_BETWEEN_OBSTACLES = 0.3 #in meters
     OBSTACLE_HEIGHT = 1.5
     OBSTACLE_Z_INIT_VALUE = OBSTACLE_HEIGHT/2 #if obstacles not initialized at minimum this height objects bounce and go away
+    MIN_OBSTACLE_RADIUS = 0.2 
+    MAX_OBSTACLE_RADIUS = 0.4
 
     def __init__(self, params, mode, logger):
         super().__init__(params, mode, logger)
@@ -132,7 +134,7 @@ class ClothTransportEnv(GS_BaseEnv):
                   'ratio_eval', 'enable_obstacles_eval', 'num_obstacles_eval','n_agent_id_eval'),
         }
 
-        env_attr, agent_attr, step_attr, ratio_attr, enable_obstacles_attr, max_num_obstacles_attr, agent_id_attr = mode_map[self.mode]
+        env_attr, agent_attr, step_attr, ratio_attr, enable_obstacles_attr, num_obstacles_attr, agent_id_attr = mode_map[self.mode]
         
         self.num_envs           = getattr(self.rl_cfg, env_attr)
         self.num_rl_agents      = getattr(self.rl_cfg, agent_attr)
@@ -151,8 +153,8 @@ class ClothTransportEnv(GS_BaseEnv):
         NUM_OBSTACLES = 0
 
         if self.obstacles_enabled:
-            NUM_OBSTACLES = getattr(self.env_cfg.env, max_num_obstacles_attr)
-            OBSTACLES_RADIUS_RANGE = [0.2, 0.4] #from 20 cm to 40 cm   
+            NUM_OBSTACLES = getattr(self.env_cfg.env, num_obstacles_attr)
+            OBSTACLES_RADIUS_RANGE = [self.MIN_OBSTACLE_RADIUS, self.MAX_OBSTACLE_RADIUS] #from 20 cm to 40 cm   
 
         self.num_obstacles = NUM_OBSTACLES
         self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
@@ -399,173 +401,80 @@ class ClothTransportEnv(GS_BaseEnv):
         if not self.obstacles_enabled:
             return
 
-        num_to_update = len(envs_ids)
-
         out_min, out_max = self.env_bounds[0], self.env_bounds[1] # Assuming square area for simplicity
 
-        H_x = self.cloth.info.scaled_dim[0] / 2
-        H_y = self.cloth.info.scaled_dim[1] / 2
+        H_x = (self.cloth.info.scaled_dim[0] / 2) + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS
+        H_y = (self.cloth.info.scaled_dim[1] / 2) + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS
 
         in_min_x, in_max_x, in_min_y, in_max_y = -H_x, H_x, -H_y, H_y
 
-        new_obs_set = torch.zeros((num_to_update, self.num_obstacles, 3), device=gs.device) # x, y, radius
-        new_obs_set[:, :, 2] = self.obstacle_radii[envs_ids]
+        if (self.MAX_OBSTACLE_RADIUS*2) + self.MIN_DISTANCE_BETWEEN_OBSTACLES + in_max_x > out_max:
+            out_min = ((self.MAX_OBSTACLE_RADIUS*2) + self.MIN_DISTANCE_BETWEEN_OBSTACLES + in_max_x)*-1
+            out_max = (self.MAX_OBSTACLE_RADIUS*2) + self.MIN_DISTANCE_BETWEEN_OBSTACLES + in_max_x
 
+        placed_count = torch.zeros(envs_ids.numel(), dtype=torch.long, device=gs.device)
+        needs_placement = torch.ones(envs_ids.numel(), dtype=torch.bool, device=gs.device)
+        
         max_attempts = self.num_obstacles * 100 
         attempt_count = 0
-            
 
-        for i in range(self.num_obstacles):
-            current_radius = self.obstacle_radii[envs_ids, i]
-            needed_mask = torch.ones(num_to_update, dtype=torch.bool, device=gs.device)
+        while torch.any(needs_placement) and attempt_count < max_attempts:
+            attempt_count += 1
             
-            while needed_mask.any() and attempt_count < max_attempts:
-                attempt_count += 1
+            local_indices_to_fill = needs_placement.nonzero(as_tuple=True)[0]
+            num_candidates = local_indices_to_fill.numel()
+            
+            if num_candidates == 0:
+                break
 
-                curr_needed = needed_mask.sum()
+            global_indices_to_fill = envs_ids[local_indices_to_fill]
+
+            candidate_pos = torch.rand((num_candidates, 2), device=gs.device) * (out_max - out_min) + out_min
+            candidate_pos = torch.cat([candidate_pos, torch.ones((num_candidates, 1), device=gs.device)*self.OBSTACLE_Z_INIT_VALUE], dim=1)
+
+            #This takes into account the distance between the obstacles and the robot
+            out_of_inner = ~((candidate_pos[:, 0] >= in_min_x) & (candidate_pos[:, 0] <= in_max_x) & 
+                            (candidate_pos[:, 1] >= in_min_y) & (candidate_pos[:, 1] <= in_max_y))
+            
+            target_obs_idx = placed_count[local_indices_to_fill]
+            candidate_radii = self.obstacle_radii[global_indices_to_fill, target_obs_idx] # Shape [num_candidates]
+            
+            current_obs_pos = self.obstacle_pos[global_indices_to_fill]
+            current_obs_radii = self.obstacle_radii[global_indices_to_fill]
+            
+            # Required separation: (obs_radius + candidate_radius)^2
+            # current_obs_radii: [num_candidates, num_obstacles]
+            # candidate_radii.unsqueeze(1): [num_candidates, 1]
+            candidate_pos_obs_dim = candidate_pos.unsqueeze(1).repeat(1,self.num_obstacles,1)
+
+            min_dist_sq_obs = (current_obs_radii + candidate_radii.unsqueeze(1))**2 
+            distance_sq_obs = torch.sum((current_obs_pos - candidate_pos_obs_dim)**2, dim=-1)
+            
+            collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
+            
+            collides_final = ~out_of_inner | collides_obstacle 
+        
+            safe_candidate_indices = (~collides_final).nonzero(as_tuple=True)[0]
+            
+            if safe_candidate_indices.numel() > 0:
+                succeeded_global_indices = global_indices_to_fill[safe_candidate_indices]
+                succeeded_local_indices = local_indices_to_fill[safe_candidate_indices]
+                succeeded_obs_indices = target_obs_idx[safe_candidate_indices]
+
+                self.obstacle_pos[succeeded_global_indices, succeeded_obs_indices] = candidate_pos[safe_candidate_indices]
+                placed_count[succeeded_local_indices] += 1
                 
-                cand_pos = torch.rand((curr_needed, 2), device=gs.device) * (out_max - out_min) + out_min
-                # candidates = torch.cat([cand_pos, torch.ones_like(cand_pos)*self.MIN_HEIGHT_OBSTACLE_INIT], dim=-1)
+                # Check if an environment is now full
+                is_full = placed_count >= self.num_obstacles
+                needs_placement[is_full] = False
 
-                out_of_inner = ~((cand_pos[:, 0] >= in_min_x) & (cand_pos[:, 0] <= in_max_x) & 
-                                (cand_pos[:, 1] >= in_min_y) & (cand_pos[:, 1] <= in_max_y))
-
-                if i == 0:
-                    dist_valid = torch.ones(curr_needed, dtype=torch.bool, device=gs.device)
-                else:
-                    prev_obs = new_obs_set[needed_mask, :i]
-                    dist_centers = torch.norm(cand_pos[:, None, :] - prev_obs[:, :, :2], dim=-1)
-                    min_req = current_radius + prev_obs[:, :, 2] + self.MIN_DISTANCE_BETWEEN_OBSTACLES
-                    dist_valid = (dist_centers >= min_req).all(dim=-1)
-
-                final_valid_mask = out_of_inner & dist_valid
-                
-                if final_valid_mask.any():
-                    indices = torch.where(needed_mask)[0][final_valid_mask]
-                    new_obs_set[indices, i, :2] = cand_pos[final_valid_mask]
-                    needed_mask[indices] = False
-
-            if needed_mask.any():
-                self.logger.warning(f"{WARNING_STR}: Could not place all obstacles for some environments after {max_attempts} attempts.")
-        
-        self.obstacle_pos[envs_ids] = torch.cat([new_obs_set[... , :2], torch.ones((num_to_update, self.num_obstacles, 1), device=gs.device)*self.OBSTACLE_Z_INIT_VALUE], dim=-1)
-        self.obstacle_pos[0,0] = torch.tensor((0,H_y, self.OBSTACLE_Z_INIT_VALUE), device=self.device)
-    
-            
-
-    # def _resample_obstacles(self, envs_idx, init=False):
-
-    #     if init:
-    #         if not self.obstacles_enabled:
-    #             self.obstacle_radii = torch.empty((self.num_envs, self.num_obstacles), device=gs.device, dtype=gs.tc_float)
-    #             self.obstacle_pos = torch.empty((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float)
-    #             return
-                 
-    #         min_obs_r, max_obs_r = self.env_obstacle_radius_range
-    #         rand_range = max_obs_r - min_obs_r
-    #         self.obstacle_radii = (torch.rand(1, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r).repeat(self.num_envs,1)
-    #         self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float) 
-        
-    #     if not self.obstacles_enabled:
-    #         return
-
-    #     min_x, max_x, min_y, max_y = self.env_bounds
-
-    #     placed_count = torch.zeros(envs_idx.numel(), dtype=torch.long, device=gs.device)
-    #     needs_placement = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
-        
-    #     max_attempts = self.num_obstacles * 100 
-    #     attempt_count = 0
-
-    #     H_x = self.cloth.info.scaled_dim[0] / 2
-    #     H_y = self.cloth.info.scaled_dim[1] / 2
-    #     SHIFT_X = H_x + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS
-    #     SHIFT_Y = H_y + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS
-        
-    #     while torch.any(needs_placement) and attempt_count < max_attempts:
-    #         attempt_count += 1
-            
-    #         local_indices_to_fill = needs_placement.nonzero(as_tuple=True)[0]
-    #         num_candidates = local_indices_to_fill.numel()
-            
-    #         if num_candidates == 0:
-    #             break
-
-    #         global_indices_to_fill = envs_idx[local_indices_to_fill]
-                
-    #         rand_x = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x 
-    #         rand_y = torch.rand(num_candidates, 1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y 
-
-    #         mask_x_inside = (rand_x >= -H_x) & (rand_x <= H_x)
-    #         mask_y_inside = (rand_y >= -H_y) & (rand_y <= H_y)
-
-    #         mask_inside = mask_x_inside & mask_y_inside
-
-    #         random_signs_x = (2 * torch.randint(low=0, high=2, size=(num_candidates, 1), device=gs.device) - 1).to(gs.tc_float)
-    #         random_signs_y = (2 * torch.randint(low=0, high=2, size=(num_candidates, 1), device=gs.device) - 1).to(gs.tc_float)
-
-    #         random_shift_x = torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device)
-    #         random_shift_y = torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device)
-
-    #         no_shift_mask = (random_shift_x == 0) & (random_shift_y == 0)
-
-    #         flip_choice = torch.bernoulli(torch.full_like(no_shift_mask, 0.5, dtype=gs.tc_float)).to(random_shift_x.dtype)
-
-    #         if torch.randint(low=0, high=2, size=(1,), device=gs.device) == 1:
-    #             random_shift_x[no_shift_mask & (flip_choice == 1)] = 1
-    #         else:
-    #             random_shift_y[no_shift_mask & (flip_choice == 0)] = 1
-
-    #         rand_x_outside= (torch.abs(rand_x[mask_inside]) + (torch.rand((num_candidates,1), device=gs.device, dtype=gs.tc_float)[mask_inside] + SHIFT_X)*random_shift_x)*random_signs_x
-    #         rand_y_outside= (torch.abs(rand_y[mask_inside]) + (torch.rand((num_candidates,1), device=gs.device, dtype=gs.tc_float)[mask_inside] + SHIFT_Y)*random_shift_y)*random_signs_y
-
-    #         rand_x[mask_inside] = rand_x_outside #* random_signs_x[mask_x_inside] 
-    #         rand_y[mask_inside] = rand_y_outside #* random_signs_y[mask_y_inside] 
-    #         # rand_x = torch.clamp(rand_x, min=min_x, max=max_x)
-    #         # rand_y = torch.clamp(rand_y, min=min_y, max=max_y)
-
-    #         candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)*self.MIN_HEIGHT_OBSTACLE_INIT], dim=1).unsqueeze(1) # Shape [num_candidates, 1, 3]
-
-    #         target_obs_idx = placed_count[local_indices_to_fill]
-    #         candidate_radii = self.obstacle_radii[global_indices_to_fill, target_obs_idx] # Shape [num_candidates]
-            
-    #         current_robot_pos = self.rover_mngr.positions[global_indices_to_fill]
-
-    #         min_dist_sq_robot = (ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS + candidate_radii.unsqueeze(1))**2 
-    #         distance_sq_robot = torch.sum((current_robot_pos - candidate_pos)**2, dim=-1) 
-    #         collides_robot = torch.any(distance_sq_robot < min_dist_sq_robot, dim=1)          
-            
-    #         current_obs_pos = self.obstacle_pos[global_indices_to_fill]
-    #         current_obs_radii = self.obstacle_radii[global_indices_to_fill]
-            
-    #         # Required separation: (obs_radius + candidate_radius)^2
-    #         # current_obs_radii: [num_candidates, num_obstacles]
-    #         # candidate_radii.unsqueeze(1): [num_candidates, 1]
-    #         min_dist_sq_obs = (current_obs_radii + candidate_radii.unsqueeze(1))**2 
-    #         distance_sq_obs = torch.sum((current_obs_pos - candidate_pos)**2, dim=-1)
-            
-    #         collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
-            
-    #         collides_final = collides_robot | collides_obstacle 
-        
-    #         safe_candidate_indices = (~collides_final).nonzero(as_tuple=True)[0]
-            
-    #         if safe_candidate_indices.numel() > 0:
-    #             succeeded_global_indices = global_indices_to_fill[safe_candidate_indices]
-    #             succeeded_local_indices = local_indices_to_fill[safe_candidate_indices]
-    #             succeeded_obs_indices = target_obs_idx[safe_candidate_indices]
-
-    #             self.obstacle_pos[succeeded_global_indices, succeeded_obs_indices] = candidate_pos[safe_candidate_indices, 0]
-    #             placed_count[succeeded_local_indices] += 1
-                
-    #             # Check if an environment is now full
-    #             is_full = placed_count >= self.num_obstacles
-    #             needs_placement[is_full] = False
-
-    #     if torch.any(needs_placement):
-    #         self.logger.warning(f"{WARNING_STR}: Could only place {placed_count.min().item()} out of {self.num_obstacles} obstacles in some environments after {max_attempts} attempts.")
+        if torch.any(needs_placement):
+            self.logger.warning(f"{WARNING_STR}: Could only place {placed_count.min().item()} out of {self.num_obstacles} obstacles in some environments after {max_attempts} attempts.")
  
-    
+        # self.obstacle_pos[0,0] = torch.tensor((0,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)
+
+            
+
     def _reposition_obstacle_entities(self, envs_idx=None):
         if not self.obstacles_enabled:
             return
@@ -576,158 +485,78 @@ class ClothTransportEnv(GS_BaseEnv):
 
 
 
-    def _resample_target(self, envs_idx):
-
-        num_to_update = len(envs_idx)
-        
+    def _resample_target(self, envs_idx):        
         out_min, out_max = self.env_bounds[0], self.env_bounds[1] # Assuming square area for simplicity
 
-        H_x = self.cloth.info.scaled_dim[0] / 2
-        H_y = self.cloth.info.scaled_dim[1] / 2
+        H_x = (self.cloth.info.scaled_dim[0] / 2) + ROVER_BASE.MIN_TARGET_PROXIMITY
+        H_y = (self.cloth.info.scaled_dim[1] / 2) + ROVER_BASE.MIN_TARGET_PROXIMITY
 
         in_min_x, in_max_x, in_min_y, in_max_y = -H_x, H_x, -H_y, H_y
 
-        new_goals = torch.zeros((num_to_update, 2), device=gs.device)
-        needed_mask = torch.ones(num_to_update, dtype=torch.bool, device=gs.device)
+        if (self.MAX_OBSTACLE_RADIUS*2)+self.MIN_DISTANCE_BETWEEN_OBSTACLES + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE + in_max_x > out_max:
+            out_min = ((self.MAX_OBSTACLE_RADIUS*2)+self.MIN_DISTANCE_BETWEEN_OBSTACLES + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE + in_max_x)*-1
+            out_max = (self.MAX_OBSTACLE_RADIUS*2)+self.MIN_DISTANCE_BETWEEN_OBSTACLES + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE + in_max_x
+
+        needs_goal = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
 
         max_attempts = 1000 
         attempt_count = 0
 
-        while needed_mask.any() and attempt_count < max_attempts:
+        while torch.any(needs_goal) and attempt_count < max_attempts:
             attempt_count += 1
-            curr_needed = needed_mask.sum()
+            sub_indices_to_fill = needs_goal.nonzero(as_tuple=True)[0]
+            num_candidates = sub_indices_to_fill.numel()
             
-            cand_pos = torch.rand((curr_needed, 2), device=gs.device) * (out_max - out_min) + out_min
+            if num_candidates == 0:
+                break
+                
+            # Get the global indices corresponding to the candidates
+            global_indices_to_fill = envs_idx[sub_indices_to_fill]
+            
+            candidate_pos = torch.rand((num_candidates, 2), device=gs.device) * (out_max - out_min) + out_min
+            candidate_pos = torch.cat([candidate_pos, torch.ones((num_candidates, 1), device=gs.device)], dim=1)
 
-            out_of_inner = ~((cand_pos[:, 0] >= in_min_x) & (cand_pos[:, 0] <= in_max_x) & 
-                            (cand_pos[:, 1] >= in_min_y) & (cand_pos[:, 1] <= in_max_y))
+            out_of_inner = ~((candidate_pos[:, 0] >= in_min_x) & (candidate_pos[:, 0] <= in_max_x) & 
+                            (candidate_pos[:, 1] >= in_min_y) & (candidate_pos[:, 1] <= in_max_y))
 
-            relevant_obstacles = self.obstacle_pos[needed_mask] # [curr_needed, n_obs, 3]
-            relevant_obstacle_radii = self.obstacle_radii[needed_mask] # [curr_needed, n_obs]
-            
-            dist_to_centers = torch.norm(cand_pos[:, None, :] - relevant_obstacles[:, :, :2], dim=-1)
-            
-            min_safe_dist = self.GOAL_RADIUS + relevant_obstacle_radii + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE
-            
-            dist_valid = (dist_to_centers >= min_safe_dist).all(dim=-1)
+            #Slicing the relevant robot/obstacle data using the global indices
+            current_obs_pos = self.obstacle_pos[global_indices_to_fill] 
+            current_obs_radii = self.obstacle_radii[global_indices_to_fill] 
 
-            final_valid_mask = out_of_inner & dist_valid
+            candidate_pos_obs_dim = candidate_pos.unsqueeze(1).repeat(1,self.num_obstacles,1)
             
-            if final_valid_mask.any():
-                indices = torch.where(needed_mask)[0][final_valid_mask]
-                new_goals[indices] = cand_pos[final_valid_mask]
-                needed_mask[indices] = False
-        
-        if needed_mask.any():
-            self.logger.warning(f"{WARNING_STR}: Could not place all goals for some environments after {max_attempts} attempts.")
-
-        self.target_pos = torch.cat([new_goals, torch.ones((num_to_update, 1), device=gs.device)], dim=1)
+            # --- Check Obstacles ---
+            min_dist_sq_obs = (current_obs_radii + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE)**2
+            distance_sq_obs = torch.sum((current_obs_pos - candidate_pos_obs_dim)**2, dim=-1)
+            collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
+            
+            # C. Combined Check and Placement
+            collides_final = ~out_of_inner | collides_obstacle 
+            
+            # Indices in the candidate batch that ARE SAFE
+            safe_candidates_indices = (~collides_final).nonzero(as_tuple=True)[0]
+            
+            if safe_candidates_indices.numel() > 0:
+                # Get the indices *in the global batch* that succeeded
+                succeeded_global_indices = global_indices_to_fill[safe_candidates_indices]
+                
+                # Place the safe goal positions into the final output tensor
+                self.target_pos[succeeded_global_indices] = candidate_pos[safe_candidates_indices].squeeze(1)
+                
+                # Mark these environments as done in the local tracking tensor
+                # We use the local index mapping: needs_goal[sub_indices_to_fill[safe_candidates_indices]]
+                succeeded_local_indices = sub_indices_to_fill[safe_candidates_indices]
+                needs_goal[succeeded_local_indices] = False
+                
+        # Check for failure
+        if torch.any(needs_goal):
+            failed_local_indices = needs_goal.nonzero(as_tuple=True)[0]
+            failed_global_indices = envs_idx[failed_local_indices].tolist()
+            self.logger.warning(f"{WARNING_STR}: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
 
         # self.target_pos[0,0] = 3.0
         # self.target_pos[0,1] = 1.7 
 
-        
-    # def _resample_target(self, envs_idx):
-    #     min_x, max_x, min_y, max_y = self.env_bounds
-    #     min_dist_sq_robot = (ROVER_BASE.MIN_TARGET_PROXIMITY + self.GOAL_RADIUS_OBSTACLE)**2
-        
-    #     needs_goal = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
-
-    #     max_attempts = 1000 
-    #     attempt_count = 0
-
-    #     H_x = self.cloth.info.scaled_dim[0] / 2
-    #     H_y = self.cloth.info.scaled_dim[1] / 2
-    #     SHIFT_X = H_x + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS
-    #     SHIFT_Y = H_y + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS
-        
-    #     while torch.any(needs_goal) and attempt_count < max_attempts:
-    #         attempt_count += 1
-    #         sub_indices_to_fill = needs_goal.nonzero(as_tuple=True)[0]
-    #         num_candidates = sub_indices_to_fill.numel()
-            
-    #         if num_candidates == 0:
-    #             break
-                
-    #         # Get the global indices corresponding to the candidates
-    #         global_indices_to_fill = envs_idx[sub_indices_to_fill]
-                
-    #         # A. Generate candidates (random X and Y)
-    #         rand_x = torch.rand(num_candidates,1, device=gs.device, dtype=gs.tc_float) * (max_x - min_x) + min_x
-    #         rand_y = torch.rand(num_candidates,1, device=gs.device, dtype=gs.tc_float) * (max_y - min_y) + min_y
-
-    #         mask_x_inside = (rand_x >= -H_x) & (rand_x <= H_x)
-    #         mask_y_inside = (rand_y >= -H_y) & (rand_y <= H_y)
-
-    #         mask_inside = mask_x_inside & mask_y_inside
-
-    #         random_signs_x = (2 * torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device) - 1).to(gs.tc_float)
-    #         random_signs_y = (2 * torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device) - 1).to(gs.tc_float)
-    #         random_shift_x = torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device)
-    #         random_shift_y = torch.randint(low=0, high=2, size=(num_candidates,1), device=gs.device)
-
-    #         no_shift_mask = (random_shift_x == 0) & (random_shift_y == 0)
-
-    #         flip_choice = torch.bernoulli(torch.full_like(no_shift_mask, 0.5, dtype=gs.tc_float)).to(random_shift_x.dtype)
-
-    #         if torch.randint(low=0, high=2, size=(1,), device=gs.device) == 1:
-    #             random_shift_x[no_shift_mask & (flip_choice == 1)] = 1
-    #         else:
-    #             random_shift_y[no_shift_mask & (flip_choice == 0)] = 1
-
-    #         shift_value_x = SHIFT_X * random_signs_x * random_shift_x
-    #         shift_value_y = SHIFT_Y * random_signs_y * random_shift_y
-
-    #         rand_x[mask_inside] = rand_x[mask_inside] + shift_value_x[mask_inside]
-    #         rand_y[mask_inside] = rand_y[mask_inside] + shift_value_y[mask_inside]
-
-    #         # rand_x[mask_x_inside] = rand_x[mask_x_inside] + SHIFT_X*(2 * random_0_or_1 - 1)
-    #         # rand_y[mask_y_inside] = rand_y[mask_y_inside] + SHIFT_Y*(2 * random_0_or_1 - 1)
-
-    #         candidate_pos = torch.cat([rand_x, rand_y, torch.ones_like(rand_x)], dim=1).unsqueeze(1) # [num_candidates, 3]
-            
-    #         # B. Check Collisions (Robots and Obstacles)
-            
-    #         # Slicing the relevant robot/obstacle data using the global indices
-    #         current_robot_pos = self.rover_mngr.positions[global_indices_to_fill] 
-    #         current_obs_pos = self.obstacle_pos[global_indices_to_fill] 
-    #         current_obs_radii = self.obstacle_radii[global_indices_to_fill] 
-            
-    #         # --- Check Robots ---
-    #         distance_sq_robot = torch.sum((current_robot_pos - candidate_pos)**2, dim=-1)
-    #         collides_robot = torch.any(distance_sq_robot < min_dist_sq_robot, dim=1)
-
-    #         # --- Check Obstacles ---
-    #         min_dist_sq_obs = (current_obs_radii + self.GOAL_RADIUS_OBSTACLE)**2
-    #         distance_sq_obs = torch.sum((current_obs_pos - candidate_pos)**2, dim=-1)
-    #         collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
-            
-    #         # C. Combined Check and Placement
-    #         collides_final = collides_robot | collides_obstacle 
-            
-    #         # Indices in the candidate batch that ARE SAFE
-    #         safe_candidates_indices = (~collides_final).nonzero(as_tuple=True)[0]
-            
-    #         if safe_candidates_indices.numel() > 0:
-    #             # Get the indices *in the global batch* that succeeded
-    #             succeeded_global_indices = global_indices_to_fill[safe_candidates_indices]
-                
-    #             # Place the safe goal positions into the final output tensor
-    #             self.target_pos[succeeded_global_indices] = candidate_pos[safe_candidates_indices].squeeze(1)
-                
-    #             # Mark these environments as done in the local tracking tensor
-    #             # We use the local index mapping: needs_goal[sub_indices_to_fill[safe_candidates_indices]]
-    #             succeeded_local_indices = sub_indices_to_fill[safe_candidates_indices]
-    #             needs_goal[succeeded_local_indices] = False
-                
-    #     # Check for failure
-    #     if torch.any(needs_goal):
-    #         failed_local_indices = needs_goal.nonzero(as_tuple=True)[0]
-    #         failed_global_indices = envs_idx[failed_local_indices].tolist()
-    #         self.logger.warning(f"{WARNING_STR}: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
-
-        # self.target_pos[0,0] = 3.0
-        # self.target_pos[0,1] = 1.7 
 
     def _add_obstacle_entities(self):
 
@@ -798,28 +627,28 @@ class ClothTransportEnv(GS_BaseEnv):
         collision_mask_agents = torch.zeros((self.num_envs,self.num_agents), dtype=torch.bool, device=gs.device)
 
         if self.obstacles_enabled:
-            collision_mask_obstacles = collision_mask_obstacles.unsqueeze(-1)
-            collision_mask_obstacles = collision_mask_obstacles.expand(self.num_envs, self.num_agents, self.num_obstacles)
+            collision_obstacles = torch.zeros((self.num_envs,self.num_agents, self.num_obstacles), dtype=torch.bool, device=gs.device)
             for agent in range(self.num_agents): 
                 for i in range(self.num_obstacles):
                     obs_contact_dict = self.obstacles[i].get_contacts(with_entity=self.rover_mngr.rovers[agent].agent, exclude_self_contact=True)
-                    collision_mask_obstacles[:,agent,i] = self._geom_collision_check(obs_contact_dict['geom_a'], 
+                    collision_obstacles[:,agent,i] = self._geom_collision_check(obs_contact_dict['geom_a'], 
                                                                                      obs_contact_dict['geom_b'], 
                                                                                      self.obstacles[i].geoms, 
                                                                                      self.rover_mngr.rovers[agent].agent.geoms) 
-            collision_mask_obstacles = torch.any(collision_mask_obstacles, dim=-1)
+            collision_mask_obstacles = torch.any(collision_obstacles, dim=-1)
         if self.num_agents > 1:
+            collision_agents = torch.zeros((self.num_envs,self.num_agents, self.num_agents), dtype=torch.bool, device=gs.device)
             for agent in range(self.num_agents):
-                for next_agent in range(1, self.num_agents):
-                    if agent == next_agent:
-                        break
+                for next_agent in range(agent + 1, self.num_agents):
                     rover_contact_dict = self.rover_mngr.rovers[agent].agent.get_contacts(with_entity=self.rover_mngr.rovers[next_agent].agent, exclude_self_contact=True)
+                    # rover_collision = torch.any(rover_contact_dict['valid_mask'],dim=-1)
                     rover_collision = self._geom_collision_check(rover_contact_dict['geom_a'],
                                                                  rover_contact_dict['geom_b'],
                                                                  self.rover_mngr.rovers[next_agent].agent.geoms,
                                                                  self.rover_mngr.rovers[agent].agent.geoms)
-                    collision_mask_agents[:,agent] = rover_collision 
-                    collision_mask_agents[:,next_agent] = rover_collision 
+                    collision_agents[:,agent, next_agent] = rover_collision
+                    collision_agents[:,next_agent, agent] = rover_collision 
+            collision_mask_agents =  torch.any(collision_agents, dim=-1)
 
         collision_mask = collision_mask_obstacles | collision_mask_agents
 

@@ -10,7 +10,7 @@ rl:
   n_states: 8                           # Number of states per agent
   n_agents: 1                            # Number of agents per environment to be controlled by RL
   n_agent_id: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  n_env: 2                            # Number of environments for training 
+  n_env: 1                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
   max_steps_per_episode: 1000             # Taking into account the amount of skipping frames
   reward:
