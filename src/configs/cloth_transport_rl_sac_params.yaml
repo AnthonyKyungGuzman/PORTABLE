@@ -41,7 +41,7 @@ rl:
   # Setup collector
   total_frames: 4000000           # total frames for training    4000000
   frames_per_batch: 1             # Time-length of a batch
-  init_random_frames: 1000         # number of frames for which the policy is ignored before it is called 
+  init_random_frames: 100000         # number of frames for which the policy is ignored before it is called 
   frame_skipping: False
   skipping_frames: 5            # number of environment simulation frames to run with the same action
 

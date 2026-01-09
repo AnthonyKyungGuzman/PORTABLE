@@ -12,7 +12,7 @@ genesis:
 
   #Sim Options params
   dt: 0.1
-  dt_substeps: 1
+  dt_substeps: 100
 
   #Viewer options params
   cam_fov: 30 
@@ -36,12 +36,12 @@ genesis:
       rho: 5 #kg/m^2
       scale: [5.26, 5.26] # scale in x and y direction 
   env:
-    n_agents: 1 #number of agents to appear in simulation, does not requires to be controller by RL
+    n_agents: 2 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 2 # length of the size of the squared arena
     ratio_eval: 4 # length of the size of the squared arena during evaluation
-    enable_obstacles: True
-    max_num_obstacles: 5 # maximum number of obstacles
+    enable_obstacles: False
+    num_obstacles: 1 #  number of obstacles
     enable_obstacles_eval: False
-    max_num_obstacles_eval: 5 # maximum number of obstacles during evaluation 
+    num_obstacles_eval: 5 #  number of obstacles during evaluation 
 
 

@@ -149,8 +149,9 @@ class SAC():
 
         """ Setup Replay Buffer """
         #TODO: Change actions storage for when it is discrete
+        n_actions = sum(params.rl_params.n_actions_discrete) if params.rl_params.is_discrete else self.params.rl_params.n_actions
         self.replay_buffer = ReplayBuffer( self.params.rl_params.n_states * self.params.rl_params.n_agents,
-                                           self.params.rl_params.n_actions * self.params.rl_params.n_agents,
+                                           n_actions* self.params.rl_params.n_agents,
                                            self.params.rl_params.n_env,
                                            self.params.rl_params.n_agents,
                                            self.params.rl_params.max_size,
@@ -429,7 +430,7 @@ class SAC():
         with torch.no_grad():
             if self.clock.get('frame') < self.collector_config["init_random_frames"] and self.mode == 'train' and not self.params.continue_training:
                 # Sample random actions
-                if self.params.rl_params.is_discrete: #TODO: check how to sample random discrete actions for different n_actions_discrete
+                if self.params.rl_params.is_discrete:
                     if len(self.actor_config["n_actions_discrete"]) == len(set(self.actor_config["n_actions_discrete"])):
                         actions = []
                         for action_dim in range(self.actor_config["action_dim_per_agent"]):

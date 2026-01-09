@@ -14,14 +14,15 @@ from lib.constants import WARNING_STR
 
 from lib.registry import ENVS_REGISTRY
 
+#TODO: Check obstacle min heigh init
 @ENVS_REGISTRY.register("ClothTransportDiscreteActionsEnv")
 class ClothTransportEnv(GS_BaseEnv):
     GOAL_RADIUS=0.1 #in cm
     MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE = 1.0  # distance to be apart from obstacle
     MIN_DISTANCE_BETWEEN_OBSTACLES = 0.3 #in meters
-    MIN_HEIGHT_OBSTACLE_INIT = 0.8 #if obstacles not initialized at minimum this height objects bounce and go away
-    # OBSTACLE_COLLISION_THRESHOLD = 0.055 #
-    # TRACER_COLLISION_THRESHOLD = 0.057
+    OBSTACLE_HEIGHT = 1.5
+    OBSTACLE_Z_INIT_VALUE = OBSTACLE_HEIGHT/2 #if obstacles not initialized at minimum this height objects bounce and go away
+
     def __init__(self, params, mode, logger):
         super().__init__(params, mode, logger)
         # configure mode function called in base init
@@ -44,6 +45,7 @@ class ClothTransportEnv(GS_BaseEnv):
                 dt=self.dt,
                 constraint_solver=gs.constraint_solver.Newton,
                 enable_collision=True,
+                enable_self_collision=False,
                 enable_joint_limit=True,
             ),
             show_viewer= self.env_cfg.show_viewer,
@@ -125,9 +127,9 @@ class ClothTransportEnv(GS_BaseEnv):
 
         mode_map = {
         'train': ('n_env', 'n_agents', 'max_steps_per_episode', 
-                  'ratio', 'enable_obstacles', 'max_num_obstacles','n_agent_id'),
+                  'ratio', 'enable_obstacles', 'num_obstacles','n_agent_id'),
         'eval':  ('n_env_eval', 'num_agents_eval', 'max_steps_per_episode_eval', 
-                  'ratio_eval', 'enable_obstacles_eval', 'max_num_obstacles_eval','n_agent_id_eval'),
+                  'ratio_eval', 'enable_obstacles_eval', 'num_obstacles_eval','n_agent_id_eval'),
         }
 
         env_attr, agent_attr, step_attr, ratio_attr, enable_obstacles_attr, max_num_obstacles_attr, agent_id_attr = mode_map[self.mode]
@@ -145,16 +147,12 @@ class ClothTransportEnv(GS_BaseEnv):
         
         self.obstacles_enabled = getattr(self.env_cfg.env, enable_obstacles_attr)
         
-        MIN_OBSTACLES = 0
-        MAX_OBSTACLES = 0
         OBSTACLES_RADIUS_RANGE = None
         NUM_OBSTACLES = 0
 
         if self.obstacles_enabled:
-            MIN_OBSTACLES = 3
-            MAX_OBSTACLES = getattr(self.env_cfg.env, max_num_obstacles_attr)
+            NUM_OBSTACLES = getattr(self.env_cfg.env, max_num_obstacles_attr)
             OBSTACLES_RADIUS_RANGE = [0.2, 0.4] #from 20 cm to 40 cm   
-            NUM_OBSTACLES = int(torch.randint(low=MIN_OBSTACLES, high=MAX_OBSTACLES + 1, size=(1,), device=gs.device, dtype=gs.tc_float))
 
         self.num_obstacles = NUM_OBSTACLES
         self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
@@ -294,7 +292,7 @@ class ClothTransportEnv(GS_BaseEnv):
         if self.mode == 'eval':
             self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
 
-        # self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
+        self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
         return envs_states, total_reward.squeeze(-1), reset_envs_idx, self.extras
     
@@ -450,8 +448,8 @@ class ClothTransportEnv(GS_BaseEnv):
             if needed_mask.any():
                 self.logger.warning(f"{WARNING_STR}: Could not place all obstacles for some environments after {max_attempts} attempts.")
         
-        self.obstacle_pos[envs_ids] = torch.cat([new_obs_set[... , :2], torch.ones((num_to_update, self.num_obstacles, 1), device=gs.device)*self.MIN_HEIGHT_OBSTACLE_INIT], dim=-1)
-        self.obstacle_pos[envs_ids,0] = torch.tensor((H_x,0, self.MIN_HEIGHT_OBSTACLE_INIT), device=self.device)
+        self.obstacle_pos[envs_ids] = torch.cat([new_obs_set[... , :2], torch.ones((num_to_update, self.num_obstacles, 1), device=gs.device)*self.OBSTACLE_Z_INIT_VALUE], dim=-1)
+        self.obstacle_pos[0,0] = torch.tensor((0,H_y, self.OBSTACLE_Z_INIT_VALUE), device=self.device)
     
             
 
@@ -744,7 +742,7 @@ class ClothTransportEnv(GS_BaseEnv):
             self.obstacles.append(self.scene.add_entity(
                     morph=gs.morphs.Cylinder(pos=self.obstacle_pos[0,i].cpu().numpy(),
                                     visualization=self.env_cfg.show_viewer,
-                                    height=1.5,
+                                    height=self.OBSTACLE_HEIGHT,
                                     radius=self.obstacle_radii[0,i].cpu().numpy(),
                                     fixed=fixed_obstacle),
             ))  
@@ -796,17 +794,19 @@ class ClothTransportEnv(GS_BaseEnv):
         return torch.atan2(delta_y, delta_x)
 
     def _check_collisions(self):
-        collision_mask_obstacles = torch.zeros((self.num_envs,self.num_agents, self.num_obstacles), dtype=torch.bool, device=gs.device)
+        collision_mask_obstacles = torch.zeros((self.num_envs,self.num_agents), dtype=torch.bool, device=gs.device)
         collision_mask_agents = torch.zeros((self.num_envs,self.num_agents), dtype=torch.bool, device=gs.device)
 
         if self.obstacles_enabled:
-            # distances_obstacles = self._get_rover_2_feature_distance(self.obstacle_pos, radii=self.obstacle_radii, use_radii=True, mode='2d')
-            # collision_mask_obstacles = distances_obstacles <= self.OBSTACLE_COLLISION_THRESHOLD 
-            # collision_mask_obstacles = torch.any(collision_mask_obstacles, dim=-1)
+            collision_mask_obstacles = collision_mask_obstacles.unsqueeze(-1)
+            collision_mask_obstacles = collision_mask_obstacles.expand(self.num_envs, self.num_agents, self.num_obstacles)
             for agent in range(self.num_agents): 
                 for i in range(self.num_obstacles):
                     obs_contact_dict = self.obstacles[i].get_contacts(with_entity=self.rover_mngr.rovers[agent].agent, exclude_self_contact=True)
-                    collision_mask_obstacles[:,agent,i] = torch.any(obs_contact_dict['valid_mask'], dim=-1)
+                    collision_mask_obstacles[:,agent,i] = self._geom_collision_check(obs_contact_dict['geom_a'], 
+                                                                                     obs_contact_dict['geom_b'], 
+                                                                                     self.obstacles[i].geoms, 
+                                                                                     self.rover_mngr.rovers[agent].agent.geoms) 
             collision_mask_obstacles = torch.any(collision_mask_obstacles, dim=-1)
         if self.num_agents > 1:
             for agent in range(self.num_agents):
@@ -814,21 +814,26 @@ class ClothTransportEnv(GS_BaseEnv):
                     if agent == next_agent:
                         break
                     rover_contact_dict = self.rover_mngr.rovers[agent].agent.get_contacts(with_entity=self.rover_mngr.rovers[next_agent].agent, exclude_self_contact=True)
-                    collision_mask_agents[:,agent] = torch.any(rover_contact_dict['valid_mask'], dim=-1)
-                    collision_mask_agents[:,next_agent] = torch.any(rover_contact_dict['valid_mask'], dim=-1)
+                    rover_collision = self._geom_collision_check(rover_contact_dict['geom_a'],
+                                                                 rover_contact_dict['geom_b'],
+                                                                 self.rover_mngr.rovers[next_agent].agent.geoms,
+                                                                 self.rover_mngr.rovers[agent].agent.geoms)
+                    collision_mask_agents[:,agent] = rover_collision 
+                    collision_mask_agents[:,next_agent] = rover_collision 
 
         collision_mask = collision_mask_obstacles | collision_mask_agents
 
         return torch.any(collision_mask,dim=-1)
-        # distances_tracers = self.rover_mngr.get_rover_2_rover_distance(use_radii=True, mode='2d')
-        # collision_mask_tracers = distances_tracers <= self.TRACER_COLLISION_THRESHOLD
-        # collision_mask_tracers = torch.any(collision_mask_tracers, dim=-1)
-        # collision_mask = collision_mask_obstacles | collision_mask_tracers
-        # if torch.any(collision_mask): #TODO: return this
-        #     collision_indices = collision_mask.nonzero(as_tuple=False)
-        #     self.logger.warning(f"\U000026A0: Collision detected in at least one environment! in {collision_indices}")        
-        return distances_obstacles, torch.any(collision_mask,dim=-1)
-    
+
+    def _geom_collision_check(self, geom_a_tensor, geom_b_tensor, geom_a_list, geom_b_list):
+        geom_collision = torch.zeros((self.num_envs), dtype=torch.bool, device=gs.device)
+        for geom_a in geom_a_list:
+            for geom_b in geom_b_list:
+                collision = torch.any((geom_a_tensor == geom_b.idx) & (geom_b_tensor == geom_a.idx),dim=-1)
+                geom_collision = geom_collision | collision
+        return geom_collision
+
+
 
     def _get_states(self):
         '''
@@ -992,8 +997,7 @@ class ClothTransportEnv(GS_BaseEnv):
         obstacle_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
 
         if self.obstacles_enabled:
-            #TODO: get only distances of rl agents based on rl agent id
-            obstacles_distances = self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
+            obstacles_distances = self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)[:,self.rl_agent_id,:] 
             _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2)
             index_prepared = obstacles_min_distances_idx.unsqueeze(2)
             obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
@@ -1013,7 +1017,6 @@ class ClothTransportEnv(GS_BaseEnv):
         target_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
 
         target_distance, _, target_reached_idx, _ = self._at_target()
-        #TODO: get only target distances of rl agents based on rl agent id
 
         # target_in_distance_idx = (target_distance <= self.init_goal_distance_buf)
         
@@ -1033,7 +1036,6 @@ class ClothTransportEnv(GS_BaseEnv):
 
     
     def _reward_neighbor_collision(self):
-        #TODO: get only distances of rl agents based on rl agent id
         neighbor_collision_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
         rovers_distances = self.rover_mngr.get_rover_2_rover_distance(mode='2d')
         rovers_min_distances, _ = torch.min(rovers_distances, dim=2)

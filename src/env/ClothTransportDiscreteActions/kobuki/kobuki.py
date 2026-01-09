@@ -20,9 +20,9 @@ class KobukiBase():
     JOINT_NAMES = ['wheel_right_joint', 'wheel_left_joint'] #TODO: get joint names from URDF
     OBSTACLE_KEEP_OUT_RADIUS = 1 #radius in which the obstacles cannot be near the kobuki
     MIN_TARGET_PROXIMITY = 1 + RADIUS #minimum distance from target to kobuki
-    Z_INITIAL_VALUE = LENGHT#distance above the ground so it does not get stuck
+    Z_INITIAL_VALUE = 0  #distance above the ground so it does not get stuck (URDF already takes care of this init value)
 
-    LINEAR_VEL_DISCRETE_ACTIONS = [0.0, 0.5, -0.1]  # m/s
+    LINEAR_VEL_DISCRETE_ACTIONS = [0.0, 0.5, -1.0]  # m/s
     ANGULAR_VEL_DISCRETE_ACTIONS = [-1.0, -0.5, 0.0, 0.5, 1.0]  # rad/s
 
     @classmethod
