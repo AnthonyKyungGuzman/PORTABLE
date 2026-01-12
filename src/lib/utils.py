@@ -34,14 +34,10 @@ def get_env_class(params, logger):
 
 def get_experiment_func(params, logger, mode_str, mode):
 
-    func_name = params.rl_params.train_func
-    registry = None
-    match mode:
-        case 'train':
-            registry = EXPERIMENT_TRAIN_REGISTRY
-        case 'eval' | _:     
-            registry = EXPERIMENT_EVAL_REGISTRY
-        
+    registry_map = {'train': (EXPERIMENT_TRAIN_REGISTRY,params.rl_params.train_func),
+                    'eval': (EXPERIMENT_EVAL_REGISTRY,params.rl_params.eval_func)}
+    registry, func_name = registry_map[mode]
+         
     if func_name not in registry.list_all:
         logger.error(f"{mode_str}: function {func_name} not found in registry in mode {mode}")
         raise ValueError(f"Unknown experiment function: {func_name} in mode {mode}")

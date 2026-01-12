@@ -36,12 +36,12 @@ genesis:
       rho: 5 #kg/m^2
       scale: [5.26, 5.26] # scale in x and y direction 
   env:
-    n_agents: 4 #number of agents to appear in simulation, does not requires to be controller by RL
+    n_agents: 1 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 2 # length of the size of the squared arena
-    ratio_eval: 4 # length of the size of the squared arena during evaluation
-    enable_obstacles: True
-    num_obstacles: 1 #  number of obstacles
+    ratio_eval: 2 # length of the size of the squared arena during evaluation
+    enable_obstacles: False
+    num_obstacles: 10 #  number of obstacles
     enable_obstacles_eval: False
-    num_obstacles_eval: 5 #  number of obstacles during evaluation 
+    num_obstacles_eval: 10 #  number of obstacles during evaluation 
 
 

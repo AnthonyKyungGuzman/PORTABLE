@@ -2,16 +2,22 @@
 import os
 from types import SimpleNamespace as SN
 import torch
+import torch.nn.functional as F
 import numpy as np
 
 from lib.registry import AGENT_REGISTRY
 from lib.constants import ROCKET_STR
 
 from RL.SAC.models import ActorNetwork, CriticNetwork
-from RL.SAC.rl_utils import ReplayBuffer
+from RL.SAC.rl_utils import ReplayBuffer, GumbelSoftmax
 
 @AGENT_REGISTRY.register("SAC")
 class SAC():
+    '''
+    Soft Actor-Critic (SAC)
+    Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor,
+    This implementation borrows code from the implementation (https://github.com/kengz/SLM-Lab/blob/master/slm_lab/agent/algorithm/sac.py)
+    '''
     def __init__(self, params, logger, clock, mode='train' ):
         self.params = params
 
@@ -44,8 +50,7 @@ class SAC():
                              "batch_size": params.rl_params.batch_size,
                              "num_envs": params.rl_params.n_env,
                              "actor_hidden_layers": params.rl_params.actor_hidden_layers,
-                             "is_discrete": params.rl_params.is_discrete,
-                             "n_actions_discrete": params.rl_params.n_actions_discrete if params.rl_params.is_discrete else None
+                             "is_discrete": params.rl_params.is_discrete
                             }
     
 
@@ -53,8 +58,7 @@ class SAC():
                               "observation_dim_per_agent": params.rl_params.n_states,
                               "action_dim_per_agent": params.rl_params.n_actions,
                               "critic_hidden_layers": params.rl_params.critic_hidden_layers,
-                              "is_discrete": params.rl_params.is_discrete,
-                              "n_actions_discrete": params.rl_params.n_actions_discrete if params.rl_params.is_discrete else None
+                              "is_discrete": params.rl_params.is_discrete
                              }
 
 
@@ -63,36 +67,31 @@ class SAC():
                                   self.actor_config["actor_hidden_layers"],
                                   self.actor_config["device"],
                                   self.actor_config["is_discrete"],
-                                  self.actor_config["n_actions_discrete"]
                                   )
         
         self.critic_q1 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
                                       self.critic_config["action_dim_per_agent"],
                                       self.critic_config["critic_hidden_layers"],
                                       self.critic_config["device"],
-                                      self.critic_config["is_discrete"],
-                                      self.critic_config["n_actions_discrete"])
+                                      self.critic_config["is_discrete"])
 
         self.critic_q2 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
                                       self.critic_config["action_dim_per_agent"],
                                       self.critic_config["critic_hidden_layers"],
                                       self.critic_config["device"],
-                                      self.critic_config["is_discrete"],
-                                      self.critic_config["n_actions_discrete"])
+                                      self.critic_config["is_discrete"])
         
         self.critic_target_q1 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
                                              self.critic_config["action_dim_per_agent"],
                                              self.critic_config["critic_hidden_layers"],
                                              self.critic_config["device"],
-                                             self.critic_config["is_discrete"],
-                                             self.critic_config["n_actions_discrete"])
+                                             self.critic_config["is_discrete"])
         
         self.critic_target_q2 = CriticNetwork(self.critic_config["observation_dim_per_agent"], 
                                              self.critic_config["action_dim_per_agent"],
                                              self.critic_config["critic_hidden_layers"],
                                              self.critic_config["device"],
-                                             self.critic_config["is_discrete"],
-                                             self.critic_config["n_actions_discrete"])
+                                             self.critic_config["is_discrete"])
         
         self.critic_target_q1.load_state_dict(self.critic_q1.state_dict())
         self.critic_target_q2.load_state_dict(self.critic_q2.state_dict())
@@ -128,9 +127,20 @@ class SAC():
         self._eval_mode()
         if self.mode == 'eval':
             return
+        
+
+        self.sac_config = {"gamma": float(params.rl_params.gamma),
+                    "tau": float(params.rl_params.tau),
+                    "alpha": self.alpha,
+                    "lr": float(params.rl_params.lr),
+                    "lr_alpha": float(params.rl_params.lr_alpha),
+                    "min_alpha": float(params.rl_params.min_alpha), 
+                    "max_alpha": float(params.rl_params.max_alpha),
+                    "alpha_init": float(params.rl_params.alpha_init)
+                    }
 
         # temperature variable to be learned, and its target entropy
-        self.log_alpha = torch.zeros(1, requires_grad=True, device=self.actor.device)
+        self.log_alpha = torch.ones(1, requires_grad=True, device=self.actor.device)*self.sac_config["alpha_init"]
         self.alpha = self.log_alpha.detach().exp()
         if self.params.rl_params.is_discrete:
             self.target_entropy = - self.actor_config["action_dim_per_agent"]
@@ -138,20 +148,13 @@ class SAC():
             self.target_entropy = - np.product(self.actor_config["action_dim_per_agent"])
 
 
-        self.sac_config = {"gamma": float(params.rl_params.gamma),
-                    "tau": float(params.rl_params.tau),
-                    "alpha": self.alpha,
-                    "lr": float(params.rl_params.lr),
-                    "lr_alpha": float(params.rl_params.lr_alpha)
-                    }
+       
         
         self.optimizer_alpha = torch.optim.Adam([self.log_alpha], self.sac_config["lr_alpha"])
 
         """ Setup Replay Buffer """
-        #TODO: Change actions storage for when it is discrete
-        n_actions = sum(params.rl_params.n_actions_discrete) if params.rl_params.is_discrete else self.params.rl_params.n_actions
         self.replay_buffer = ReplayBuffer( self.params.rl_params.n_states * self.params.rl_params.n_agents,
-                                           n_actions* self.params.rl_params.n_agents,
+                                           self.params.rl_params.n_actions* self.params.rl_params.n_agents,
                                            self.params.rl_params.n_env,
                                            self.params.rl_params.n_agents,
                                            self.params.rl_params.max_size,
@@ -230,7 +233,7 @@ class SAC():
         losses_dict = {'Policy Loss': self.loss_policy.item(),
                        'Q1 Loss': self.loss_q_value_1.item(),
                        'Q2 Loss': self.loss_q_value_2.item(),
-                       'Train Return': (self.train_returns).item(), 
+                       'Train Return': self.train_returns.item(), 
                        'Alpha': self.alpha.item()}
         return losses_dict
     
@@ -293,7 +296,7 @@ class SAC():
         self.loss_q_value_1 = loss_q_value_1
         self.loss_q_value_2 = loss_q_value_2
         # self.alpha # updated in _train_alpha
-        self.train_returns = rb_rewards[-1]
+        self.train_returns = rb_rewards[-1] if self.started_training else None
 
     
     def train(self):
@@ -337,6 +340,21 @@ class SAC():
         return rb_rewards, loss_policy, loss_q_value_1, loss_q_value_2
     
 
+    def calc_log_prob_action(self, action_pd, reparam=False):
+        '''Calculate log_probs and actions with option to reparametrize '''
+        samples = action_pd.rsample() if reparam else action_pd.sample()
+        if self.params.rl_params.is_discrete:  # this is straightforward using GumbelSoftmax
+            actions = samples
+            log_probs = action_pd.log_prob(actions)
+        else:
+            mus = samples
+            # TODO: test this
+            if actions.dim() == 1:  # handle shape consistency for single actions
+                actions = actions.unsqueeze(dim=-1)
+            # paper Appendix C. Enforcing Action Bounds for continuous actions
+            log_probs = (action_pd.log_prob(mus) - torch.log(1 - actions.pow(2) + 1e-6).sum(1))
+        return log_probs, actions
+
     def _train_alpha(self, log_probs):
         alpha_loss = - (self.log_alpha * (log_probs.detach() + self.target_entropy)).mean()
 
@@ -348,21 +366,29 @@ class SAC():
         self.optimizer_alpha.step()
 
         self.alpha = self.log_alpha.detach().exp()
+
+        if self.alpha < self.sac_config["alpha_min"]:
+            self.alpha = torch.tensor(self.sac_config["alpha_min"], device=self.params.device)
+            self.log_alpha = torch.log(self.alpha).detach()
+            self.log_alpha.requires_grad = True
+
+        if self.alpha > self.sac_config["alpha_max"]:
+            self.alpha = torch.tensor(self.sac_config["alpha_max"], device=self.params.device)
+            self.log_alpha = torch.log(self.alpha).detach()
+            self.log_alpha.requires_grad = True
     
     def _train_actor(self, states):
         actions_pred = self.actor(states)
         log_probs = None
         if self.params.rl_params.is_discrete:
-            action_probs = actions_pred
-            dist = torch.distributions.Categorical(action_probs)
-            actions = dist.sample()
-            log_probs = dist.log_prob(actions).unsqueeze(-1)
-            actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["n_actions_discrete"]).float() #TODO: check if num classes is correct
+            dist = GumbelSoftmax(logits=actions_pred, temperature=1)
+            # dist = F.gumbel_softmax(actions_pred, temperature=1)
+            log_probs, actions = self.calc_log_prob_action(dist, reparam=True)
+            log_probs = log_probs.unsqueeze(-1)
         else:
             # action_pred: mean and std
             dist = torch.distributions.Normal(actions_pred[0], actions_pred[1])
-            actions = dist.rsample()
-            log_probs = dist.log_prob(actions).sum(-1, keepdim=True)
+            log_probs, actions = self.calc_log_prob_action(dist, reparam=True)
 
         q1_values = self.critic_q1(states, actions)
         q2_values = self.critic_q2(states, actions)
@@ -386,15 +412,14 @@ class SAC():
             next_actions_pred = self.actor(next_states)
             log_probs_next = None
             if self.params.rl_params.is_discrete:
-                action_probs_next = next_actions_pred
-                dist = torch.distributions.Categorical(action_probs_next)
-                next_actions = dist.sample()
-                log_probs_next = dist.log_prob(next_actions).unsqueeze(-1)
-                next_actions = torch.nn.functional.one_hot(next_actions, num_classes=self.actor_config["n_actions_discrete"]).float() #TODO: check if num classes is correct
+                dist = GumbelSoftmax(logits=next_actions_pred, temperature=1)
+                # dist = F.gumbel_softmax(next_actions_pred, tau=1)
+                log_probs_next, next_actions = self.calc_log_prob_action(dist)
+                log_probs_next = log_probs_next.unsqueeze(-1)
+                next_actions = F.one_hot(next_actions.long(), self.actor_config["action_dim_per_agent"]).float().squeeze(1)
             else:
                 dist = torch.distributions.Normal(next_actions_pred[0], next_actions_pred[1])
-                next_actions = dist.rsample()
-                log_probs_next = dist.log_prob(next_actions).sum(-1, keepdim=True)
+                log_probs_next, next_actions = self.calc_log_prob_action(dist)
 
             target_q1_values = self.critic_target_q1(next_states, next_actions)
             target_q2_values = self.critic_target_q2(next_states, next_actions)
@@ -407,8 +432,8 @@ class SAC():
         current_q2_values = self.critic_q2(states, actions)
 
         # Compute Q-function loss
-        loss_q_value_1 = torch.nn.functional.mse_loss(current_q1_values, q_targets)
-        loss_q_value_2 = torch.nn.functional.mse_loss(current_q2_values, q_targets)
+        loss_q_value_1 = F.mse_loss(current_q1_values, q_targets)
+        loss_q_value_2 = F.mse_loss(current_q2_values, q_targets)
 
         # Optimize the Q functions
         self.optimizer_critic_q1.zero_grad()
@@ -425,24 +450,15 @@ class SAC():
 
         return loss_q_value_1, loss_q_value_2
     
-    def act(self, states):
+    def act(self, states, training=True):
         self._eval_mode()
         with torch.no_grad():
             if self.clock.get('frame') < self.collector_config["init_random_frames"] and self.mode == 'train' and not self.params.continue_training:
                 # Sample random actions
                 if self.params.rl_params.is_discrete:
-                    if len(self.actor_config["n_actions_discrete"]) == len(set(self.actor_config["n_actions_discrete"])):
-                        actions = []
-                        for action_dim in range(self.actor_config["action_dim_per_agent"]):
-                            one_hot = torch.zeros((states.shape[0], self.actor_config["n_actions_discrete"][action_dim]), device=self.params.device)
-                            indices = torch.randint(0, self.actor_config["n_actions_discrete"][action_dim], (states.shape[0],1), device=self.params.device)
-                            one_hot.scatter_(1, indices, 1.0)
-                            actions.append(one_hot)
-                        actions =torch.cat(actions,dim=-1)
-                    else: #dimension of discrete actions are the same
-                        actions = torch.zeros((states.shape[0], self.actor_config["action_dim_per_agent"], self.actor_config["n_actions_discrete"]), device=self.params.device)
-                        random_actions = torch.randint(0, self.actor_config["n_actions_discrete"], (states.shape[0], self.actor_config["action_dim_per_agent"]), device=self.params.device)
-                        actions.scatter_(2, random_actions.unsqueeze(-1), 1.0)
+                    actions = torch.zeros((states.shape[0], self.actor_config["action_dim_per_agent"]), device=self.params.device)
+                    random_actions = torch.randint(0, self.actor_config["action_dim_per_agent"], (states.shape[0], 1), device=self.params.device)
+                    actions.scatter_(1, random_actions, 1.0)
                 else:
                     action_dim = self.actor_config["action_dim_per_agent"]
                     n_agents = self.actor_config["n_agents"]
@@ -450,12 +466,19 @@ class SAC():
             else:
                 actions_pred = self.actor(states)
                 if self.params.rl_params.is_discrete:
-                    action_probs = actions_pred
-                    dist = torch.distributions.Categorical(action_probs)
-                    actions = dist.sample()
-                    actions = torch.nn.functional.one_hot(actions, num_classes=self.actor_config["n_actions_discrete"]).float() #TODO: check if num classes is correct
+                    if training:
+                        dist = GumbelSoftmax(logits=actions_pred, temperature=1)
+                        # dist = F.gumbel_softmax(actions_pred, tau=1)
+                        actions = dist.sample()
+                        actions = F.one_hot(actions.long(), self.actor_config["action_dim_per_agent"]).float()
+                    else:
+                        indices = actions_pred.argmax(dim=-1)
+                        actions = F.one_hot(indices, num_classes=self.actor_config["action_dim_per_agent"]).float()
                 else:
                     dist = torch.distributions.Normal(actions_pred[0], actions_pred[1])
-                    actions = dist.mean # Use mean action for evaluation
+                    if training:
+                        actions = dist.sample()
+                    else:
+                        actions = dist.mean # Use mean action for evaluation
         self._train_mode()
         return actions

@@ -106,8 +106,8 @@ An output similar to the one below should appear:
 TEST:
  * Clock class
  * Trajectory tracker class
- - RL algorithm
- - Environment
+ * RL algorithm
+ * Environment
 
 Trajectory tracker:
  * Remove from many environments

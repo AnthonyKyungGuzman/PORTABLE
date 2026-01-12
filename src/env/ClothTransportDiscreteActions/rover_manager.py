@@ -237,6 +237,30 @@ class RoverManager():
             if env_idx != None:
                 vel = torch.index_select(input=vel, dim=0, index=env_idx)
         return vel
+    
+    def get_rovers_quat(self, to_tensor=False, env_idx=None):
+        quats = []
+        for agent_idx in range(self.num_rovers):
+            quats.append(self.rovers[agent_idx].agent.get_quat())
+        if to_tensor:
+            quats = torch.stack(quats, dim=0)
+            quats.transpose_(0, 1)
+            if env_idx != None:
+                quats = torch.index_select(input=quats, dim=0, index=env_idx)
+        return quats
+    
+    def get_rovers_heading(self):
+        quat = self.get_rovers_quat(to_tensor=True)
+
+        x, y, z, w = quat[..., 0], quat[..., 1], quat[..., 2], quat[..., 3]
+        siny_cosp = 2 * (w * z + x * y)
+        cosy_cosp = 1 - 2 * (y * y + z * z)
+        
+        heading = torch.atan2(siny_cosp, cosy_cosp).reshape(self.num_envs, self.num_rovers,-1)
+        return heading
+
+       
+
 
 
     def update_vel(self, vel, env_idx=None):

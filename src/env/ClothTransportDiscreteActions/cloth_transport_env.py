@@ -61,8 +61,7 @@ class ClothTransportEnv(GS_BaseEnv):
         self._set_env_info()
 
         if self.mode == 'eval':
-            self.trajectory_recorder = TrajectoryRecorder( num_envs=self.num_envs,
-                                                          num_rovers=self.num_agents,
+            self.trajectory_recorder = TrajectoryRecorder(num_rovers=self.num_agents,
                                                           logger=self.logger,
                                                           record_dims=2, 
                                                           save_path=self.log_path)
@@ -184,7 +183,7 @@ class ClothTransportEnv(GS_BaseEnv):
             self.trajectory_recorder.set_goal_position(self.target_pos[..., :2])
             self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
             self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
-        return self._get_states()
+        return self._get_states().squeeze(1) #Fix to have n_envs, states, given that we are currenlty training only 1 agent at a time #TODO: Fix this when using several agents in the same environment
 
     def _reset_idx(self, envs_idx):
         if len(envs_idx) == 0:
@@ -296,16 +295,16 @@ class ClothTransportEnv(GS_BaseEnv):
 
         self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
-        return envs_states, total_reward.squeeze(-1), reset_envs_idx, self.extras
+        return envs_states.squeeze(1), total_reward.squeeze(-1), reset_envs_idx, self.extras #Fix to have n_envs, states, given that we are currenlty training only 1 agent at a time #TODO: Fix this when using several agents in the same environment
     
     def _get_all_rovers_vel(self,actions):
         '''
         This function combines the actions of the rl rovers and the non rl rovers
         '''
-        #TODO: FIX This when non rl agents are added
+        #TODO: FIX This when non rl agents are added and when more RL agents are added
         vels = torch.zeros((self.num_envs,self.num_agents,2), device=self.device)
         actions = actions.unsqueeze(1)
-        actions = actions.expand(self.num_envs, self.num_rl_agents, self.num_actions)
+        # actions = actions.expand(-1, self.num_rl_agents,-1)
         vels[:,self.rl_agent_id,:] = actions[...,:]
         return vels
     
@@ -606,7 +605,8 @@ class ClothTransportEnv(GS_BaseEnv):
     
     def _get_angle_to_feature(self, feature_pos): 
         rover_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
-        
+        rovers_heading =  self.rover_mngr.get_rovers_heading()
+
         if feature_pos.dim() == 2:
             feature_pos = feature_pos.unsqueeze(1)
 
@@ -620,7 +620,14 @@ class ClothTransportEnv(GS_BaseEnv):
         delta_y = delta_vector[..., 1]
         delta_x = delta_vector[..., 0] 
                 
-        return torch.atan2(delta_y, delta_x)
+        global_angle =  torch.atan2(delta_y, delta_x)
+        relative_angle = global_angle - rovers_heading
+
+        relative_angle = (relative_angle + torch.pi) % (2 * torch.pi) - torch.pi  # normalized angle [-pi, pi]
+    
+        return relative_angle
+
+
 
     def _check_collisions(self):
         collision_mask_obstacles = torch.zeros((self.num_envs,self.num_agents), dtype=torch.bool, device=gs.device)
@@ -675,7 +682,7 @@ class ClothTransportEnv(GS_BaseEnv):
         target_in_distance_idx = (target_distance <= self.init_goal_distance_buf[:,self.rl_agent_id,:])
         target_distance[target_in_distance_idx] /= self.init_goal_distance_buf[:,self.rl_agent_id,:][target_in_distance_idx]
         target_distance[~target_in_distance_idx] = 1.0 
-        target_angle = self._get_angle_to_feature(self.target_pos)[:,self.rl_agent_id,:]/torch.pi
+        target_angle = self._get_angle_to_feature(self.target_pos)[:,self.rl_agent_id,:]/torch.pi  # normalized angle [-1, 1]
 
         # Obstacles (distance. angle. detection)
         if not self.obstacles_enabled:
@@ -712,6 +719,7 @@ class ClothTransportEnv(GS_BaseEnv):
                            obstacle_detected),
                    dim=-1
                 )
+       
         return states   
     # def _get_states(self):
     #     '''
@@ -833,7 +841,7 @@ class ClothTransportEnv(GS_BaseEnv):
 
             obstacle_in_obs_distance_idx = (obstacle_distance  <= self.reward_cfg.distances.obs) & (obstacle_distance > self.reward_cfg.distances.safe)
 
-            reward_in_obs_distance = self.reward_cfg.weights.obs*torch.exp(-(obstacle_distance -self.reward_cfg.distances.safe)/self.reward_cfg.zeta.obs)
+            reward_in_obs_distance = -self.reward_cfg.weights.obs*torch.exp(-(obstacle_distance -self.reward_cfg.distances.safe)/self.reward_cfg.zeta.obs)
 
             obstacle_in_safe_distance_idx = (obstacle_distance  <= self.reward_cfg.distances.safe)
 

@@ -30,16 +30,15 @@ def default_train_agent(agent,
 
     for i in tqdm(range(train_clock.get(unit='max_frame'))):
         train_clock.tick('t')
+       
         actions = agent.act(states)
 
-        actions = torch.zeros((params.rl_params.n_env,8),device=params.device)
-        actions[0,2] = 1.0
-        actions[0,5] = 1.0
-        # actions[1,2] = 1.0
-        # actions[1,2] = 1.0
+        # actions = torch.zeros((params.rl_params.n_env,15),device=params.device)
+        # actions[0,12] = 1.0
         
+
         next_states, rewards, dones, extras  = train_env.step(actions)
-        # agent.update(states, actions, next_states, rewards, dones, extras)
+        agent.update(states, actions, next_states, rewards, dones, extras)
 
         states = next_states
 
@@ -49,9 +48,9 @@ def default_train_agent(agent,
 
         if train_clock.get('frame') % params.rl_params.log_frames == 0 and train_clock.get('frame') >= params.rl_params.init_random_frames:
 
+            episode_ma_returns_dict = get_ma_tracker_avg(params, train_ma_tracker)
+            episode_returns_dict = get_sim_returns(params, extras)
             if wandb_session:
-                episode_ma_returns_dict = get_ma_tracker_avg(params, train_ma_tracker)
-                episode_returns_dict = get_sim_returns(params, extras)
                 wandb_dict =  episode_ma_returns_dict | episode_returns_dict
                 wandb_dict['frame'] = train_clock.get('frame')
                 wandb_session.log(wandb_dict)
@@ -63,7 +62,7 @@ def default_train_agent(agent,
             if agent.started_training:
                 losses_dict = agent.get_losses() #get the tensor losses in a dictionary and the item inside 
                 for key, value in losses_dict.items():
-                    logger.info(f"{TRAINING_STR} : Frame: {train_clock.get('frame')} - {key}: {value:.4f}")
+                    logger.info(f"{TRAINING_STR} : Frame: {train_clock.get('frame')} - {key}: {value}")
 
                 if wandb_session:
                     if any(math.isnan(loss) for loss in losses_dict.values()):

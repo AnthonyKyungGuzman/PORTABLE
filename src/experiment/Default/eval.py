@@ -15,7 +15,7 @@ def default_eval_agent(agent,
                        wandb_session = None, 
                        mode_str = EVAL_STR):
         
-        logger.info(f"{mode_str}:  Starting Evaluation")
+        logger.info(f"{mode_str}:  Starting Evaluation -- Instance:{eval_clock.get('instance')}")
 
         eval_env.start_recording()
 
@@ -30,7 +30,7 @@ def default_eval_agent(agent,
                 eval_cum_rew = 0
                 while not any(eval_dones) and eval_clock.get('frame') < eval_clock.get('max_frame'):
                     eval_clock.tick('t')
-                    eval_actions_mean = agent.act(eval_obs,mean=True) #returns the mean of the distribution
+                    eval_actions_mean = agent.act(eval_obs,training=False) #returns the mean of the distribution
                     eval_obs, eval_rews, eval_dones, eval_info = eval_env.step(eval_actions_mean)
                     eval_cum_rew += (params.rl_params.reward_scaling * torch.sum(eval_rews, dim=-1)).item()
                     cum_rew[episode] = eval_cum_rew

@@ -1,6 +1,7 @@
 import genesis as gs
 import numpy as np
 import torch
+from itertools import product
 
 from types import SimpleNamespace as SN
 
@@ -22,8 +23,11 @@ class KobukiBase():
     MIN_TARGET_PROXIMITY = 1 + RADIUS #minimum distance from target to kobuki
     Z_INITIAL_VALUE = 0  #distance above the ground so it does not get stuck (URDF already takes care of this init value)
 
-    LINEAR_VEL_DISCRETE_ACTIONS = [0.0, 0.5, -1.0]  # m/s
+    LINEAR_VEL_DISCRETE_ACTIONS = [0.0, 0.5, 1.0]  # m/s
     ANGULAR_VEL_DISCRETE_ACTIONS = [-1.0, -0.5, 0.0, 0.5, 1.0]  # rad/s
+
+    DISCRETE_ACTIONS = list(product(LINEAR_VEL_DISCRETE_ACTIONS, ANGULAR_VEL_DISCRETE_ACTIONS)) 
+    DISCRETE_ACTIONS_TORCH = torch.tensor(DISCRETE_ACTIONS)
 
     @classmethod
     def get_wheel_velocities(self, vel):
@@ -39,9 +43,13 @@ class KobukiBase():
     
     @classmethod
     def get_discrete_actions(self, actions):
-        linear_vel = torch.tensor(self.LINEAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, :len(self.LINEAR_VEL_DISCRETE_ACTIONS)], dim=1)]
-        angular_vel = torch.tensor(self.ANGULAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, len(self.LINEAR_VEL_DISCRETE_ACTIONS):], dim=1)]
-        return torch.stack([linear_vel, angular_vel], dim=-1)
+        discrete_actions_torch = self.DISCRETE_ACTIONS_TORCH.to(actions.device)
+        return discrete_actions_torch[torch.argmax(actions, dim=1)]      
+        
+        # return torch.tensor(self.DISCRETE_ACTIONS, device=actions.device)
+        # linear_vel = torch.tensor(self.LINEAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, :len(self.LINEAR_VEL_DISCRETE_ACTIONS)], dim=1)]
+        # angular_vel = torch.tensor(self.ANGULAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, len(self.LINEAR_VEL_DISCRETE_ACTIONS):], dim=1)]
+        # return torch.stack([linear_vel, angular_vel], dim=-1)
 
 
 

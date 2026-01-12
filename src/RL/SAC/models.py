@@ -21,14 +21,12 @@ class MLP(nn.Module):
         return self.model(x)
     
 class CriticNetwork(nn.Module):
-    def __init__(self, state_dim, action_dim, hidden_dims, device='cpu', is_discrete=False, n_actions_discrete=None):
+    def __init__(self, state_dim, action_dim, hidden_dims, device='cpu', is_discrete=False):
         super(CriticNetwork, self).__init__()
 
         self.state_dim = state_dim
         self.action_dim = action_dim
         self.is_discrete = is_discrete
-        if is_discrete:
-            self.action_dim = sum(n_actions_discrete)
         self.q_net = MLP([self.state_dim + self.action_dim] + hidden_dims + [1]).to(device)
         self.device = device
 
@@ -40,38 +38,17 @@ class CriticNetwork(nn.Module):
         return q_value
 
 class ActorNetwork(nn.Module):
-    def __init__(self, state_dim, action_dim, hidden_dims, device='cpu', is_discrete=False, n_actions_discrete=None):
+    def __init__(self, state_dim, action_dim, hidden_dims, device='cpu', is_discrete=False):
         super(ActorNetwork, self).__init__()
 
         self.state_dim = state_dim
         self.action_dim = action_dim
         self.device = device
         self.is_discrete = is_discrete
-        if is_discrete:
-            self.model = MLP([self.state_dim] + hidden_dims).to(device)
-            self.model_out = nn.ModuleList()
-            
-            if len(hidden_dims) > 0:
-                last_hidden = hidden_dims[-1]
-                
-                for output in range(self.action_dim):
-                    output_head = MLP([last_hidden] + [n_actions_discrete[output]]).to(device)
-                    self.model_out.append(output_head)
-        else:
-            self.model = MLP([self.state_dim] + hidden_dims + [self.action_dim]).to(device)
+        self.model = MLP([self.state_dim] + hidden_dims + [self.action_dim]).to(device)
         
-        
-
 
     def forward(self, state):
         
-        if self.is_discrete:
-            features = self.model(state)
-            action_probs = []
-            for output in range(self.action_dim):
-                action_prob = torch.softmax(self.model_out[output](features), dim=-1)
-                action_probs.append(action_prob)
-            return torch.cat(action_probs, dim=-1)
-        else:
-            return self.model(state)
+        return self.model(state)
 
