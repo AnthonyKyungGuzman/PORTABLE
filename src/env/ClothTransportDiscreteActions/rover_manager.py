@@ -3,6 +3,11 @@ import genesis as gs
 import math
 import numpy as np
 from types import SimpleNamespace as SN
+from genesis.utils.geom import (
+    transform_by_quat,
+    inv_quat
+)
+
 
 from lib.constants import WARNING_STR
 from env.ClothTransportDiscreteActions.kobuki.kobuki import KobukiBase
@@ -168,6 +173,7 @@ class RoverManager():
         init_position = self.positions.clone()
         init_orientation = torch.zeros((self.num_envs,self.num_rovers, 4),device=gs.device, dtype=gs.tc_float)
         init_orientation[:,:,0] = 1
+
         if env_idx != None: 
             init_position = init_position[env_idx]
             init_orientation = init_orientation[env_idx]
@@ -219,11 +225,17 @@ class RoverManager():
 
 
     def get_rovers_vel(self, to_tensor=False, mode='3d', env_idx=None):
+        rovers_quat = self.get_rovers_quat(to_tensor=True, env_idx=env_idx)
+        inv_base_quat = inv_quat(rovers_quat)
         linear_vel= [] 
         angular_vel = []
         for agent_idx in range(self.num_rovers):
-            linear_vel.append(self.rovers[agent_idx].agent.get_vel())
-            angular_vel.append(self.rovers[agent_idx].agent.get_ang())
+            linear_vel.append(transform_by_quat(self.rovers[agent_idx].agent.get_vel(), inv_base_quat[:,agent_idx,:]))
+            angular_vel.append(self.rovers[agent_idx].agent.get_ang()) 
+           # angular_vel.append(transform_by_quat(self.rovers[agent_idx].agent.get_ang(), inv_base_quat[:,agent_idx,:])) 
+        # for agent_idx in range(self.num_rovers):
+        #     linear_vel.append(self.rovers[agent_idx].agent.get_vel())
+        #     angular_vel.append(self.rovers[agent_idx].agent.get_ang())
         vel = [linear_vel,angular_vel]
         if to_tensor:
             linear_vel = torch.stack(linear_vel, dim=0)
@@ -232,7 +244,7 @@ class RoverManager():
             angular_vel.transpose_(0, 1)
             if mode == '2d':
                 linear_vel = linear_vel[..., :2]
-                angular_vel = angular_vel[..., 2:]
+                angular_vel = angular_vel[..., 2:] #Done this way to keep the same dimensions
             vel = torch.cat([linear_vel, angular_vel], dim=2)
             if env_idx != None:
                 vel = torch.index_select(input=vel, dim=0, index=env_idx)
@@ -252,7 +264,7 @@ class RoverManager():
     def get_rovers_heading(self):
         quat = self.get_rovers_quat(to_tensor=True)
 
-        x, y, z, w = quat[..., 0], quat[..., 1], quat[..., 2], quat[..., 3]
+        w, x, y, z = quat[..., 0], quat[..., 1], quat[..., 2], quat[..., 3]
         siny_cosp = 2 * (w * z + x * y)
         cosy_cosp = 1 - 2 * (y * y + z * z)
         

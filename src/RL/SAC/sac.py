@@ -140,7 +140,8 @@ class SAC():
                     }
 
         # temperature variable to be learned, and its target entropy
-        self.log_alpha = torch.ones(1, requires_grad=True, device=self.actor.device)*self.sac_config["alpha_init"]
+        # self.log_alpha = torch.tensor(self.sac_config["alpha_init"], requires_grad=True, device=self.actor.device)
+        self.log_alpha = torch.zeros(1, requires_grad=True, device=self.actor.device)
         self.alpha = self.log_alpha.detach().exp()
         if self.params.rl_params.is_discrete:
             self.target_entropy = - self.actor_config["action_dim_per_agent"]
@@ -367,15 +368,15 @@ class SAC():
 
         self.alpha = self.log_alpha.detach().exp()
 
-        if self.alpha < self.sac_config["alpha_min"]:
-            self.alpha = torch.tensor(self.sac_config["alpha_min"], device=self.params.device)
-            self.log_alpha = torch.log(self.alpha).detach()
-            self.log_alpha.requires_grad = True
+        # if self.alpha < self.sac_config["min_alpha"]:
+        #     self.alpha = torch.tensor(self.sac_config["min_alpha"], device=self.params.device)
+        #     self.log_alpha = torch.log(self.alpha).detach()
+        #     self.log_alpha.requires_grad = True
 
-        if self.alpha > self.sac_config["alpha_max"]:
-            self.alpha = torch.tensor(self.sac_config["alpha_max"], device=self.params.device)
-            self.log_alpha = torch.log(self.alpha).detach()
-            self.log_alpha.requires_grad = True
+        # if self.alpha > self.sac_config["max_alpha"]:
+        #     self.alpha = torch.tensor(self.sac_config["max_alpha"], device=self.params.device)
+        #     self.log_alpha = torch.log(self.alpha).detach()
+        #     self.log_alpha.requires_grad = True
     
     def _train_actor(self, states):
         actions_pred = self.actor(states)

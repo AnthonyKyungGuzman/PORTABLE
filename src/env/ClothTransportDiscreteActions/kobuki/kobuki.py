@@ -8,7 +8,7 @@ from types import SimpleNamespace as SN
 kobuki_urdf_files = {
     "standard": "env/ClothTransportDiscreteActions/kobuki/urdf/kobuki.urdf",
     "no_dae": "env/ClothTransportDiscreteActions/kobuki/urdf/kobuki_wo_dae.urdf",
-    "no_dae_no_sensors": "env/ClothTransportDiscreteActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints.urdf"
+    "no_dae_no_sensors": "env/ClothTransportDiscreteActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints.urdf" # kobuki_wo_dae_wo_sensors_joints_wo_base_footprint.urdf" #/
     }
 
 class KobukiBase():

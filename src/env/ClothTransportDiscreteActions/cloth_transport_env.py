@@ -14,7 +14,7 @@ from lib.constants import WARNING_STR
 
 from lib.registry import ENVS_REGISTRY
 
-#TODO: Check obstacle min heigh init
+
 @ENVS_REGISTRY.register("ClothTransportDiscreteActionsEnv")
 class ClothTransportEnv(GS_BaseEnv):
     GOAL_RADIUS=0.1 #in cm
@@ -345,7 +345,8 @@ class ClothTransportEnv(GS_BaseEnv):
                     scale=self.GOAL_RADIUS, #is also the scale
                     fixed=False,
                     collision=False,
-                    pos=(-95,0,0.5)
+                    pos=(-95,0,0.5),
+                    euler= (0,0,0)
                 ),
                 surface=gs.surfaces.Rough(
                     diffuse_texture=gs.textures.ColorTexture(
@@ -553,8 +554,8 @@ class ClothTransportEnv(GS_BaseEnv):
             failed_global_indices = envs_idx[failed_local_indices].tolist()
             self.logger.warning(f"{WARNING_STR}: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
 
-        # self.target_pos[0,0] = 3.0
-        # self.target_pos[0,1] = 1.7 
+        # self.target_pos[0,0] = 3
+        # self.target_pos[0,1] = 1.31 #1.31 
 
 
     def _add_obstacle_entities(self):
@@ -679,9 +680,10 @@ class ClothTransportEnv(GS_BaseEnv):
         rovers_vel = self.rover_mngr.get_rovers_vel(to_tensor=True, mode='2d')[:,self.rl_agent_id,:]
         # goal (distance, angle)
         target_distance = self._get_rover_2_feature_distance(self.target_pos, mode='2d')[:,self.rl_agent_id,:]
-        target_in_distance_idx = (target_distance <= self.init_goal_distance_buf[:,self.rl_agent_id,:])
-        target_distance[target_in_distance_idx] /= self.init_goal_distance_buf[:,self.rl_agent_id,:][target_in_distance_idx]
-        target_distance[~target_in_distance_idx] = 1.0 
+        # target_in_distance_idx = (target_distance <= self.init_goal_distance_buf[:,self.rl_agent_id,:])
+        # target_distance[target_in_distance_idx] /= self.init_goal_distance_buf[:,self.rl_agent_id,:][target_in_distance_idx]
+        # target_distance[~target_in_distance_idx] = 1.0 
+        target_distance = torch.clamp(target_distance / self.init_goal_distance_buf[:,self.rl_agent_id,:], 0.0, 1.0)
         target_angle = self._get_angle_to_feature(self.target_pos)[:,self.rl_agent_id,:]/torch.pi  # normalized angle [-1, 1]
 
         # Obstacles (distance. angle. detection)
@@ -865,6 +867,7 @@ class ClothTransportEnv(GS_BaseEnv):
         reward_in_target_distance = self.reward_cfg.weights.goal*diff_distance
 
         target_reward[~target_reached_idx[:,self.rl_agent_id,:]] = reward_in_target_distance[~target_reached_idx[:,self.rl_agent_id,:]]
+        target_reward[~target_reached_idx[:,self.rl_agent_id,:]] -= self.reward_cfg.weights.time_penalty
         target_reward[target_reached_idx[:,self.rl_agent_id,:]] = self.reward_cfg.weights.reach_goal
 
         self.previous_goal_distance  = target_distance.clone()

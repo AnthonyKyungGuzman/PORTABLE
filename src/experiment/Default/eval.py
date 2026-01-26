@@ -15,13 +15,13 @@ def default_eval_agent(agent,
                        wandb_session = None, 
                        mode_str = EVAL_STR):
         
+        eval_clock.tick('instance')
+        eval_clock.reset()
+
         logger.info(f"{mode_str}:  Starting Evaluation -- Instance:{eval_clock.get('instance')}")
 
         eval_env.start_recording()
 
-        eval_clock.tick('instance')
-        eval_clock.reset()
-        
         cum_rew = np.zeros([eval_clock.get('max_frame')])
         with torch.no_grad():
             for episode in range(eval_clock.get(unit='max_episodes')):

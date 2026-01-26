@@ -33,8 +33,14 @@ def default_train_agent(agent,
        
         actions = agent.act(states)
 
-        # actions = torch.zeros((params.rl_params.n_env,15),device=params.device)
-        # actions[0,12] = 1.0
+        # actions = torch.zeros((params.rl_params.n_env,params.rl_params.n_actions),device=params.device)
+        # if i < 15:
+        #     actions[0,2] = 1.0
+        # else: 
+        #     actions[0,7] = 1.0
+        # actions[0,2] = 1.0
+        # actions[0,7] = 1.0
+
         
 
         next_states, rewards, dones, extras  = train_env.step(actions)
