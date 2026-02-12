@@ -45,10 +45,25 @@ class ActorNetwork(nn.Module):
         self.action_dim = action_dim
         self.device = device
         self.is_discrete = is_discrete
-        self.model = MLP([self.state_dim] + hidden_dims + [self.action_dim]).to(device)
+
+        self.model = MLP([self.state_dim] + hidden_dims).to(device)
+        
+        if self.is_discrete:
+            self.logits = nn.Linear(hidden_dims[-1], self.action_dim).to(device)
+        else:
+            self.mu = nn.Linear(hidden_dims[-1], self.action_dim).to(device)
+            self.log_std = nn.Linear(hidden_dims[-1], self.action_dim).to(device)
         
 
     def forward(self, state):
+
+        features = self.model(state)
         
-        return self.model(state)
+        if self.is_discrete:
+            return self.logits(features)
+        else:
+            mu = self.mu(features)
+            log_std = self.log_std(features)
+            return mu, log_std
+        
 

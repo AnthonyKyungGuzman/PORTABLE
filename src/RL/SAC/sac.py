@@ -146,7 +146,7 @@ class SAC():
         if self.params.rl_params.is_discrete:
             self.target_entropy = - self.actor_config["action_dim_per_agent"]
         else:
-            self.target_entropy = - np.product(self.actor_config["action_dim_per_agent"])
+            self.target_entropy = - np.prod(self.actor_config["action_dim_per_agent"])
 
 
        
@@ -191,6 +191,15 @@ class SAC():
             self.load(self.params.checkpoint)
             self.collector_config["init_random_frames"] += self.params.checkpoint
 
+    def update_optim_steps_per_batch_param(self):#TODO: add as a parameter in yaml file
+        if self.trainer_config["optim_steps_per_batch"] > 10:
+            self.trainer_config["optim_steps_per_batch"] -=1
+            self.logger.info(f"Steps per batch: {self.trainer_config["optim_steps_per_batch"] }")
+
+        if self.clock.get('frame') >= 200000:
+            self.trainer_config["optim_steps_per_batch"] = 1
+            self.logger.info(f"Steps per batch: {self.trainer_config["optim_steps_per_batch"] }")
+        
     
     def _eval_mode(self):
         self.actor.eval()
@@ -298,6 +307,8 @@ class SAC():
         self.loss_q_value_2 = loss_q_value_2
         # self.alpha # updated in _train_alpha
         self.train_returns = rb_rewards[-1] if self.started_training else None
+        # if self.started_training:
+        #     self.update_optim_steps_per_batch_param()
 
     
     def train(self):
@@ -349,12 +360,27 @@ class SAC():
             log_probs = action_pd.log_prob(actions)
         else:
             mus = samples
-            # TODO: test this
+            actions = torch.tanh(mus)
             if actions.dim() == 1:  # handle shape consistency for single actions
                 actions = actions.unsqueeze(dim=-1)
+            log_probs = action_pd.log_prob(mus)
+            # Handle different input shapes
+            if log_probs.dim() > 1:
+                # If log_prob returns per-dimension probabilities, sum across action dimensions
+                # Shape: (batch_size, n_actions) → (batch_size,)
+                log_probs = log_probs.sum(dim=-1)
+            
+            # Subtract the log determinant of the Jacobian (tanh correction)
+            # Sum across action dimensions
             # paper Appendix C. Enforcing Action Bounds for continuous actions
-            log_probs = (action_pd.log_prob(mus) - torch.log(1 - actions.pow(2) + 1e-6).sum(1))
+
+            tanh_correction = torch.log(1 - actions.pow(2) + 1e-6).sum(dim=-1)
+            log_probs = log_probs - tanh_correction
+            
         return log_probs, actions
+
+        #     log_probs = (action_pd.log_prob(mus) - torch.log(1 - actions.pow(2) + 1e-6).sum(1))
+        # return log_probs, actions
 
     def _train_alpha(self, log_probs):
         alpha_loss = - (self.log_alpha * (log_probs.detach() + self.target_entropy)).mean()
@@ -379,17 +405,22 @@ class SAC():
         #     self.log_alpha.requires_grad = True
     
     def _train_actor(self, states):
-        actions_pred = self.actor(states)
+        pdparams = self.actor(states)
         log_probs = None
         if self.params.rl_params.is_discrete:
-            dist = GumbelSoftmax(logits=actions_pred, temperature=1)
+            logits = pdparams
+            dist = GumbelSoftmax(logits=logits, temperature=1)
             # dist = F.gumbel_softmax(actions_pred, temperature=1)
             log_probs, actions = self.calc_log_prob_action(dist, reparam=True)
             log_probs = log_probs.unsqueeze(-1)
         else:
             # action_pred: mean and std
-            dist = torch.distributions.Normal(actions_pred[0], actions_pred[1])
+            mu, log_std = pdparams
+            log_std = torch.clamp(log_std, min=-20, max=2)
+            std = log_std.exp()
+            dist = torch.distributions.Normal(mu, std)
             log_probs, actions = self.calc_log_prob_action(dist, reparam=True)
+            log_probs = log_probs.unsqueeze(-1) # keep shape consistency
 
         q1_values = self.critic_q1(states, actions)
         q2_values = self.critic_q2(states, actions)
@@ -410,21 +441,27 @@ class SAC():
     def _train_Q_functions(self, states, actions, next_states, rewards, dones):
         with torch.no_grad():
             # Compute the target Q value
-            next_actions_pred = self.actor(next_states)
+            next_pdparams = self.actor(next_states)
             log_probs_next = None
             if self.params.rl_params.is_discrete:
-                dist = GumbelSoftmax(logits=next_actions_pred, temperature=1)
+                next_logits = next_pdparams
+                dist = GumbelSoftmax(logits=next_logits, temperature=1)
                 # dist = F.gumbel_softmax(next_actions_pred, tau=1)
                 log_probs_next, next_actions = self.calc_log_prob_action(dist)
                 log_probs_next = log_probs_next.unsqueeze(-1)
                 next_actions = F.one_hot(next_actions.long(), self.actor_config["action_dim_per_agent"]).float().squeeze(1)
             else:
-                dist = torch.distributions.Normal(next_actions_pred[0], next_actions_pred[1])
+                next_mu, next_log_std = next_pdparams
+                next_log_std = torch.clamp(next_log_std, min=-20, max=2)
+                next_std = next_log_std.exp()
+                dist = torch.distributions.Normal(next_mu, next_std)
                 log_probs_next, next_actions = self.calc_log_prob_action(dist)
+                log_probs_next = log_probs_next.unsqueeze(-1) # keep shape consistency
 
             target_q1_values = self.critic_target_q1(next_states, next_actions)
             target_q2_values = self.critic_target_q2(next_states, next_actions)
-            target_min_q_values = torch.min(target_q1_values, target_q2_values) - self.alpha * log_probs_next
+
+            target_min_q_values = torch.min(target_q1_values, target_q2_values) - self.alpha * log_probs_next 
 
             q_targets = rewards + (1 - dones) * self.sac_config["gamma"] * target_min_q_values
 
@@ -463,23 +500,29 @@ class SAC():
                 else:
                     action_dim = self.actor_config["action_dim_per_agent"]
                     n_agents = self.actor_config["n_agents"]
-                    actions = torch.rand((states.shape[0], n_agents, action_dim), device=self.params.device) * 2 - 1  # Assuming action space is [-1, 1]
+                    # actions = torch.rand((states.shape[0], n_agents, action_dim), device=self.params.device) * 2 - 1  # Assuming action space is [-1, 1]
+                    actions = torch.rand((states.shape[0], action_dim), device=self.params.device) * 2 - 1  # Assuming action space is [-1, 1]
+
             else:
-                actions_pred = self.actor(states)
+                pdparams = self.actor(states)
                 if self.params.rl_params.is_discrete:
+                    logits = pdparams
                     if training:
-                        dist = GumbelSoftmax(logits=actions_pred, temperature=1)
+                        dist = GumbelSoftmax(logits=logits, temperature=1)
                         # dist = F.gumbel_softmax(actions_pred, tau=1)
                         actions = dist.sample()
                         actions = F.one_hot(actions.long(), self.actor_config["action_dim_per_agent"]).float()
                     else:
-                        indices = actions_pred.argmax(dim=-1)
+                        indices = logits.argmax(dim=-1)
                         actions = F.one_hot(indices, num_classes=self.actor_config["action_dim_per_agent"]).float()
                 else:
-                    dist = torch.distributions.Normal(actions_pred[0], actions_pred[1])
+                    mu, log_std = pdparams
+                    log_std = torch.clamp(log_std, min=-20, max=2)
+                    std = log_std.exp()
+                    dist = torch.distributions.Normal(mu, std)
                     if training:
-                        actions = dist.sample()
+                        actions = torch.tanh(dist.sample())
                     else:
-                        actions = dist.mean # Use mean action for evaluation
+                        actions = torch.tanh(dist.mean) # Use mean action for evaluation
         self._train_mode()
         return actions

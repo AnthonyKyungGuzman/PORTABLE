@@ -1,6 +1,6 @@
 
 genesis:
-  env_name: "ClothTransportDiscreteActionsEnv"
+  env_name: "ClothTransportContinuousActionsEnv"
 
   #Init params
   seed: 993064

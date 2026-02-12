@@ -46,6 +46,7 @@ def default_train_agent(agent,
         next_states, rewards, dones, extras  = train_env.step(actions)
         agent.update(states, actions, next_states, rewards, dones, extras)
 
+
         states = next_states
 
         if torch.any(dones):

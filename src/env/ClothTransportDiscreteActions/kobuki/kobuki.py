@@ -3,6 +3,8 @@ import numpy as np
 import torch
 from itertools import product
 
+import torch.nn.functional as F
+
 from types import SimpleNamespace as SN
 
 kobuki_urdf_files = {
@@ -43,6 +45,7 @@ class KobukiBase():
     
     @classmethod
     def get_discrete_actions(self, actions):
+        
         discrete_actions_torch = self.DISCRETE_ACTIONS_TORCH.to(actions.device)
         return discrete_actions_torch[torch.argmax(actions, dim=1)]      
         
@@ -51,6 +54,17 @@ class KobukiBase():
         # angular_vel = torch.tensor(self.ANGULAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, len(self.LINEAR_VEL_DISCRETE_ACTIONS):], dim=1)]
         # return torch.stack([linear_vel, angular_vel], dim=-1)
 
+    @classmethod
+    def map_tanh_to_discrete_action(self, actions):
+        '''
+        Maps continuous actions in range [-1, 1] to discrete actions defined in DISCRETE_ACTIONS
+        '''
+        actions = torch.clamp(actions, -1.0, 1.0)
+        discrete_actions = (actions[:,0] + 1) / 2 * (14 - 0) + 0
+        discrete_actions = torch.round(discrete_actions).long()
+        discrete_actions = F.one_hot(discrete_actions, 15).float()
+        
+        return discrete_actions #torch.tensor(discrete_actions, device=actions.device)
 
 
 

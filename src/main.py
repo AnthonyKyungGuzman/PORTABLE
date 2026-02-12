@@ -24,6 +24,9 @@ def _wandb_init(params):
 
 
 def main(args):
+    # import os
+    # os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
+
     #Function in charge of setting the logger, logging directory
     logger, paths = initialize_system(args)
 

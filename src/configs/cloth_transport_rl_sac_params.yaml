@@ -1,17 +1,17 @@
 rl:
   algorithm: "SAC" #"PI_MARL_SAC"
-  train_func: "DefaultTrain"
-  eval_func: "DefaultEval"
+  train_func: "PPOTrain" #"DefaultTrain"
+  eval_func: "PPOEval" #"DefaultEval"
 
-  n_actions: 15                           # Number of actions per agent
+  n_actions: 2                            # Number of actions per agent
   is_discrete: True                     # Whether the action space is discrete or continuous
 
   n_states: 8                           # Number of states per agent
   n_agents: 1                            # Number of agents per environment to be controlled by RL
   n_agent_id: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  n_env: 1000                            # Number of environments for training 
+  n_env: 8000                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
-  max_steps_per_episode: 100             # Taking into account the amount of skipping frames
+  max_steps_per_episode: 400             # Taking into account the amount of skipping frames
   reward:
     type: ["target"] #["neighbor","obstacles","target"]
     distances:          #rho parameters from paper
@@ -76,8 +76,8 @@ rl:
   # Evaluation
   num_agents_eval: 1              # Number of agents per environment to be controlled by RL for evaluation
   n_agent_id_eval: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  max_steps_per_episode_eval: 100  # Max number of steps in simulation for the evaluation run used inside the simulation environment
-  max_frames_eval: 100             # Max number of steps in simulation for the evaluation run for evaluation clock
+  max_steps_per_episode_eval: 400  # Max number of steps in simulation for the evaluation run used inside the simulation environment
+  max_frames_eval: 400             # Max number of steps in simulation for the evaluation run for evaluation clock
 
 
   # NN architectures
