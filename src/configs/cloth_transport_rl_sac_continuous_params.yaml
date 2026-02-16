@@ -36,12 +36,12 @@ rl:
 
   communication_radius: 3.0            # Communication radius between agents
   scenario_name: "cloth_transport_target"
-  log_frames:  1000               # Total number of frames before it logs again
+  log_frames:  500               # Total number of frames before it logs again
  
   # Setup collector
   total_frames: 250000           # total frames for training    4000000
   frames_per_batch: 1             # Time-length of a batch
-  init_random_frames: 1000         # number of frames for which the policy is ignored before it is called 
+  init_random_frames: 500         # number of frames for which the policy is ignored before it is called 
   frame_skipping: False
   skipping_frames: 5            # number of environment simulation frames to run with the same action
 
@@ -61,7 +61,7 @@ rl:
   max_size: 5000000               # max size of the replay buffer
 
   # Setup trainer
-  optim_steps_per_batch: 25        # Number of optimization steps per collection of data. 1
+  optim_steps_per_batch: 10        # Number of optimization steps per collection of data. 1
   clip_grad_norm: True            # If True, the gradients will be clipped based on the total norm of the model parameters."
                                   # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).")
   clip_norm: 0.5                  # clips the gradients for a stable learning 0.1
@@ -76,8 +76,7 @@ rl:
   # Evaluation
   num_agents_eval: 1              # Number of agents per environment to be controlled by RL for evaluation
   n_agent_id_eval: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  max_steps_per_episode_eval: 400  # Max number of steps in simulation for the evaluation run used inside the simulation environment
-  max_frames_eval: 400             # Max number of steps in simulation for the evaluation run for evaluation clock
+  max_steps_per_episode_eval: 400  # Max number of steps in simulation for the evaluation run used inside the simulation environment and for the evaluation clock 
 
 
   # NN architectures

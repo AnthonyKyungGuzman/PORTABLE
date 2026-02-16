@@ -76,9 +76,7 @@ rl:
   # Evaluation
   num_agents_eval: 1              # Number of agents per environment to be controlled by RL for evaluation
   n_agent_id_eval: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  max_steps_per_episode_eval: 400  # Max number of steps in simulation for the evaluation run used inside the simulation environment
-  max_frames_eval: 400             # Max number of steps in simulation for the evaluation run for evaluation clock
-
+  max_steps_per_episode_eval: 400  # Max number of steps in simulation for the evaluation run used inside the simulation environment and for the evaluation clock 
 
   # NN architectures
   actor_hidden_layers: [256, 256]    # Hidden layers for the actor network

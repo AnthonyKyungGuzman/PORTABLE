@@ -175,7 +175,7 @@ def get_clock(params, logger, mode='train'):
             clock_max_frame = params.rl_params.total_frames
             max_e = None 
         case 'eval' | _:     
-            clock_max_frame = params.rl_params.max_frames_eval
+            clock_max_frame = params.rl_params.max_steps_per_episode_eval #max frames in evaluation mode
             max_e = params.rl_params.num_test_episodes         
     
     clock = Clock(max_frame=clock_max_frame)

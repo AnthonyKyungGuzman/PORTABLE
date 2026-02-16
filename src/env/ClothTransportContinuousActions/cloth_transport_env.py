@@ -10,8 +10,6 @@ from env.ClothTransportContinuousActions.cloth_manager import ClothManager
 from lib.trackers import TrajectoryRecorder
 from lib.constants import WARNING_STR
 
-
-
 from lib.registry import ENVS_REGISTRY
 
 
@@ -53,6 +51,7 @@ class ClothTransportEnv(GS_BaseEnv):
             show_viewer= self.env_cfg.show_viewer,
         )
         
+        self.camera = None
         self._add_camera()
         self._add_scene_entities()
 
@@ -247,8 +246,7 @@ class ClothTransportEnv(GS_BaseEnv):
 
             self.episode_length_buf[~current_reset_idx] += 1
 
-            if self.env_cfg.show_viewer:
-                self.target.set_pos(self.target_pos, zero_velocity=True)
+            self._update_target_position()
 
             if self.entities_cfg.cloth.visualize:
                 self.cloth.update_motion(rover_mngr=self.rover_mngr)
@@ -291,7 +289,7 @@ class ClothTransportEnv(GS_BaseEnv):
         self.extras.actions = actions    # The single action commanded
 
         if self.mode == 'eval':
-            self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
+            self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'), goal_pos=self.target_pos[...,:2])
 
         self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
@@ -377,6 +375,17 @@ class ClothTransportEnv(GS_BaseEnv):
         self.env_info["info"] = vars(self.info)
         self.env_info["entities"] = {}
         self.env_info["entities"]["cloth"] = vars(self.cloth.info)
+        if self.camera is not None:
+            self.env_info["entities"]["camera"] = {}
+            for i in range(len(self.entities_cfg.camera.pos)):
+                cam_str = "camera_"+str(i)
+                self.env_info["entities"]["camera"][cam_str] = {
+                    "pos": self.entities_cfg.camera.pos[i],
+                    "lookat": self.entities_cfg.camera.lookat[i],
+                    "render": self.entities_cfg.camera.render,
+                    "record": self.entities_cfg.camera.record,
+                    "filename": self.entities_cfg.camera.filename+str(i)+".mp4"
+                }
         # self.env_info["entities"]["tracer_manager"] = {}
         # self.env_info["entities"]["tracer_manager"]["info"] = self.rover_mngr.info
         # for i in range(self.num_agents):
@@ -471,9 +480,7 @@ class ClothTransportEnv(GS_BaseEnv):
         if torch.any(needs_placement):
             self.logger.warning(f"{WARNING_STR}: Could only place {placed_count.min().item()} out of {self.num_obstacles} obstacles in some environments after {max_attempts} attempts.")
  
-        # self.obstacle_pos[0,0] = torch.tensor((0,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)
-
-            
+        # self.obstacle_pos[0,0] = torch.tensor((0,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)     
 
     def _reposition_obstacle_entities(self, envs_idx=None):
         if not self.obstacles_enabled:
@@ -556,6 +563,12 @@ class ClothTransportEnv(GS_BaseEnv):
 
         # self.target_pos[0,0] = 3
         # self.target_pos[0,1] = 1.31 #1.31 
+
+    def _update_target_position(self):
+        if self.env_cfg.show_viewer:
+            if self.mode == 'eval':
+                self.target_pos = self.target_pos + self.target_pos*self.dt*0.01 #move target in eval to show that the rovers are following it, this is not used for training    
+            self.target.set_pos(self.target_pos, zero_velocity=True)
 
 
     def _add_obstacle_entities(self):

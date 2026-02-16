@@ -1,3 +1,4 @@
+#TODO: update parameters according to the new framework
 rl:
   algorithm: "SAC" #"PI_MARL_SAC"
   train_func: "DefaultTrain"

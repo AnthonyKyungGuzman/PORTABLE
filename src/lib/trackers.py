@@ -106,6 +106,7 @@ class TrajectoryRecorder:
         
         # Trajectory storage
         self._all_rover_positions_history: List[torch.Tensor] = []
+        self._goal_pos: List[torch.Tensor] = []
         
         # Obstacle storage (static for the run)
         self._obstacle_pos: Optional[torch.Tensor] = None
@@ -157,7 +158,8 @@ class TrajectoryRecorder:
                 f"Expected goal_pos shape {expected_shape}, but got {goal_pos.shape}"
             )
         # Detach and store on CPU
-        self._goal_pos = goal_pos.cpu().detach()
+        # self._goal_pos = goal_pos.cpu().detach()
+        self._goal_pos.append(goal_pos.cpu().detach())
         # self.logger.info("Goal positions set successfully.")
 
     def set_obstacles(self, obstacle_pos: torch.Tensor, obstacle_radii: torch.Tensor):
@@ -181,7 +183,7 @@ class TrajectoryRecorder:
         self._obstacle_radii = obstacle_radii.cpu().detach()
         # self.logger.info(f"Obstacle data set: {obstacle_pos.shape[1]} obstacles recorded.")
 
-    def record_step(self, current_rover_positions: torch.Tensor):
+    def record_step(self, current_rover_positions: torch.Tensor, goal_pos: Optional[torch.Tensor] = None):
         """
         Records the current positions of all rovers for all environments.
         """
@@ -191,6 +193,8 @@ class TrajectoryRecorder:
                 f"but got {current_rover_positions.shape}"
             )
         self._all_rover_positions_history.append(current_rover_positions.cpu().detach())
+        if goal_pos is not None:
+            self._goal_pos.append(goal_pos.cpu().detach())
 
     def get_recorded_data(self) -> Optional[torch.Tensor]:
         """
@@ -198,7 +202,11 @@ class TrajectoryRecorder:
         """
         if not self._all_rover_positions_history:
             return None
-        return torch.stack(self._all_rover_positions_history, dim=0)
+        if len(self._goal_pos)> 1:
+            goal_pos = torch.stack(self._goal_pos, dim=0)
+        else:
+            goal_pos = self._goal_pos[0]
+        return torch.stack(self._all_rover_positions_history, dim=0), goal_pos
     
     def _generate_mesh_topology(self):
         topology = []
@@ -233,7 +241,7 @@ class TrajectoryRecorder:
         Plots the trajectories for all rovers in a specific environment and includes obstacles.
         """
         
-        all_data = self.get_recorded_data()
+        all_data, goal_data = self.get_recorded_data()
         
         fig, ax = plt.subplots(figsize=(8, 8))
 
@@ -261,12 +269,22 @@ class TrajectoryRecorder:
                 ax.add_patch(circle)
 
         if self._goal_pos is not None:
-            goal_pos_env = self._goal_pos[0].numpy()
-            goal_x, goal_y = goal_pos_env[0], goal_pos_env[1]
-            # Goal is plotted as a distinctive marker ('P' for pentagon/star)
-            ax.plot(goal_x, goal_y, 'P', color='gold', markersize=12, markeredgecolor='black', 
-                    label="Goal Position", zorder=4)
-        
+            if len(self._goal_pos) > 1:
+                goal_data_env = goal_data[:,0,:]
+                ax.plot(goal_data_env[:, 0], goal_data_env[:, 1], 'P', color='gold', markersize=12, markeredgecolor='black', 
+                        label="Goal Position", zorder=4)
+
+                # Plot start and end points
+                ax.plot(goal_data_env[0, 0], goal_data_env[0, 1], 'P', color='black', markersize=12, markeredgecolor='black', label="Init Goal Position", zorder=4) # Start
+                ax.plot(goal_data_env[-1, 0], goal_data_env[-1, 1], 'P', color='white', markersize=12, markeredgecolor='black', label="Final Goal Position", zorder=4) # End
+            else:
+                goal_pos_env = self._goal_pos[0].numpy()
+                goal_x, goal_y = goal_pos_env[0], goal_pos_env[1]
+                # Goal is plotted as a distinctive marker ('P' for pentagon/star)
+                ax.plot(goal_x, goal_y, 'P', color='gold', markersize=12, markeredgecolor='black', 
+                        label="Goal Position", zorder=4)
+
+
         # --- 2. Plot Rover Trajectories ---
         if all_data is not None:
             env_data = all_data[:, 0, :, :]
@@ -334,14 +352,16 @@ class TrajectoryRecorder:
 
     def save_data(self, filename: str, format: str = 'npy'):
         """Saves the recorded trajectory data to a file."""
-        data_to_save = self.get_recorded_data()
+        data_to_save = list(self.get_recorded_data())
+
         if data_to_save is None:
             self.logger.info("No data recorded to save.")
             return
 
         filename = self._get_data_output_path(filename)
         if format == 'npy':   
-            np.save(filename, data_to_save.numpy())
+            np.save(filename + "_trajectory.npy", data_to_save[0].numpy())  # Save trajectory
+            np.save(filename + "_goal_pos.npy", data_to_save[1].numpy())  # Save goal positions as NumPy array with object dtype to handle variable-length lists
             self.logger.info(f"Trajectory data saved to {filename} (NumPy format).")
         elif format == 'pt':
             torch.save(data_to_save, filename)
@@ -352,6 +372,7 @@ class TrajectoryRecorder:
     def clear_data(self):
         """Clears all recorded trajectory data, preparing for a new recording."""
         self._all_rover_positions_history.clear()
+        self._goal_pos.clear()
         # self.logger.info("Trajectory history cleared.")
 
 

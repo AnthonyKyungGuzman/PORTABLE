@@ -30,16 +30,16 @@ def default_eval_agent(agent,
                 eval_cum_rew = 0
                 while not any(eval_dones) and eval_clock.get('frame') < eval_clock.get('max_frame'):
                     eval_clock.tick('t')
-                    eval_actions_mean = agent(eval_obs) #returns the mean of the distribution
+                    eval_actions_mean = agent.act(eval_obs,training=False) #returns the mean of the distribution
                     eval_obs, eval_rews, eval_dones, eval_info = eval_env.step(eval_actions_mean)
                     eval_cum_rew += (params.rl_params.reward_scaling * torch.sum(eval_rews, dim=-1)).item()
                     cum_rew[episode] = eval_cum_rew
 
                 eval_clock.tick('epi') 
 
-                logger.info(f"Time steps in eval episode {eval_clock.get('epi')} : {eval_clock.get('frame')}. - Return: {eval_info['episode']['env_return']}")
+                logger.info(f"Time steps in eval episode {eval_clock.get('epi')} : {eval_clock.get('frame')}. - Return: {eval_info.episode.env_return}")
                 
-                # update_ma_tracker(params, eval_ma_tracker, eval_info)
+                update_ma_tracker(params, eval_ma_tracker, eval_info)
 
                 eval_env.trajectory_recorder.plot_trajectories(figure_title=f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
                                                                 show_plot=False,
@@ -51,7 +51,7 @@ def default_eval_agent(agent,
         std_cum_rew = np.std(cum_rew)
 
         if wandb_session:
-            eval_wandb_dict = dict() #get_ma_tracker_avg(params, eval_ma_tracker)
+            eval_wandb_dict = get_ma_tracker_avg(params, eval_ma_tracker)
             eval_wandb_dict['eval_return'] = mean_cum_rew
             eval_wandb_dict['eval_instance'] = eval_clock.get('instance')
             wandb_session.log(eval_wandb_dict)
@@ -69,7 +69,7 @@ def default_eval_agent(agent,
 
         directory = path_map[mode_str]
 
-        base_name = f"{params.rl_params.scenario_name}_rf_{params.rl_params.init_random_frames}"
+        base_name = f"{params.rl_params.scenario_name}_rf_{params.rl_params.algorithm}"
     
         append_to_numpy(directory, f"MEAN_CUM_REWS_{base_name}", mean_cum_rew)
         append_to_numpy(directory, f"STD_CUM_REWS_{base_name}", std_cum_rew)

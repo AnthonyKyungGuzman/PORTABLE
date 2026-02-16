@@ -1,55 +1,18 @@
 from tqdm import tqdm
 import torch
 import math
+import time
 
 from lib.registry import EXPERIMENT_TRAIN_REGISTRY
 
 from lib.constants import FIRE_STR, TRAINING_STR, SUCCESS_STR, FIRE_STR
-from lib.core_utils import update_ma_tracker, get_ma_tracker_avg, get_sim_returns 
+from lib.core_utils import update_ma_tracker, get_ma_tracker_avg, get_sim_returns, plot_numpy_file
 
-from rsl_rl.runners import OnPolicyRunner
 
-train_cfg_dict = {
-        "algorithm": {
-            "class_name": "PPO",
-            "clip_param": 0.2,
-            "desired_kl": 0.01,
-            "entropy_coef": 0.004,
-            "gamma": 0.99,
-            "lam": 0.95,
-            "learning_rate": 0.0003,
-            "max_grad_norm": 1.0,
-            "num_learning_epochs": 5,
-            "num_mini_batches": 4,
-            "schedule": "adaptive",
-            "use_clipped_value_loss": True,
-            "value_loss_coef": 1.0,
-        },
-        "init_member_classes": {},
-        "policy": {
-            "activation": "tanh",
-            "actor_hidden_dims": [128, 128],
-            "critic_hidden_dims": [128, 128],
-            "init_noise_std": 1.0,
-            "class_name": "ActorCritic",
-        },
-        "runner": {
-            "checkpoint": -1,
-            "experiment_name": "cloth_transport_ppo",
-            "load_run": -1,
-            "log_interval": 1,
-            "max_iterations": 1001,
-            "record_interval": -1,
-            "resume": False,
-            "resume_path": None,
-            "run_name": "",
-        },
-        "runner_class_name": "OnPolicyRunner",
-        "num_steps_per_env": 100,
-        "save_interval": 100,
-        "empirical_normalization": None,
-        "seed": 1,
-    }
+def eval_agent(agent, eval_func, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session, mode_str = TRAINING_STR):
+    agent.eval_mode()
+    eval_func(agent, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session, mode_str)
+    agent.train_mode()
 
 @EXPERIMENT_TRAIN_REGISTRY.register("PPOTrain")
 def default_train_agent(agent,
@@ -63,54 +26,57 @@ def default_train_agent(agent,
                         params,
                         logger,
                         wandb_session = None):
-    
-
-
-
-    runner = OnPolicyRunner(train_env, train_cfg_dict, params.paths.training , device=params.device)
-
-    runner.learn(num_learning_iterations=1001, init_at_random_ep_len=True)
-
-
-
-    policy = runner.get_inference_policy(device=params.device)
-    for i in range(10):
-        eval_func(policy, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session, TRAINING_STR)
-
-    '''
+   
     if wandb_session:
         for i, net in enumerate(agent.get_nets()):
             wandb_session.watch(net, idx=i, log='all', log_freq=100, log_graph=True)
+
+    if params.rl_params.init_at_random_ep_len: #PPO specific parameter to initialize episode length randomly for each episode, which can help with exploration and prevent overfitting to a specific episode length.
+            train_env.episode_length_buf = torch.randint_like(
+                train_env.episode_length_buf, high=int(train_env.max_episode_length)
+            )
         
     states = train_env.reset()
     train_env.start_recording()
+    agent.train_mode()
     logger.info(f"{TRAINING_STR} : Started Training {FIRE_STR}")
 
-    for i in tqdm(range(train_clock.get(unit='max_frame'))):
+    for i in tqdm(range(train_clock.get(unit='max_frame'))): #in this case max_frame is the total number of iterations
         train_clock.tick('t')
-       
-        actions = agent.act(states)
+        
+        start = time.time()
+        # Rollout
+        with torch.inference_mode():
+            for _ in range(params.rl_params.max_steps_per_episode):
+                # Sample actions
+                actions = agent.act(states)
+                # Step the environment
+                next_states, rewards, dones, extras = train_env.step(actions)
+                # Process the step
+                agent.process_env_step(next_states, rewards, dones, extras)
+                
+                if torch.any(dones):
+                    #logging
+                    update_ma_tracker(params, train_ma_tracker, extras)
+                
+                states = next_states
 
-        # actions = torch.zeros((params.rl_params.n_env,params.rl_params.n_actions),device=params.device)
-        # if i < 15:
-        #     actions[0,2] = 1.0
-        # else: 
-        #     actions[0,7] = 1.0
-        # actions[0,2] = 1.0
-        # actions[0,7] = 1.0
+            stop = time.time()
+            collect_time = stop - start
+            start = stop
 
+            # Compute returns
+            agent.compute_returns(states)
+
+        # Update policy
+        agent.update()
+
+        stop = time.time()
+        learn_time = stop - start
         
 
-        next_states, rewards, dones, extras  = train_env.step(actions)
-        agent.update(states, actions, next_states, rewards, dones, extras)
-
-        states = next_states
-
-        if torch.any(dones):
-            #logging
-            update_ma_tracker(params, train_ma_tracker, extras)
-
-        if train_clock.get('frame') % params.rl_params.log_frames == 0 and train_clock.get('frame') >= params.rl_params.init_random_frames:
+        # Log information
+        if train_clock.get('frame') % params.rl_params.log_frames == 0:
 
             episode_ma_returns_dict = get_ma_tracker_avg(params, train_ma_tracker)
             episode_returns_dict = get_sim_returns(params, extras)
@@ -123,43 +89,44 @@ def default_train_agent(agent,
             for key, value in episode_returns_dict.items():
                 logger.info(f"{TRAINING_STR} : Frame: {train_clock.get('frame')} - {key}: {value:.4f}")
 
-            if agent.started_training:
-                losses_dict = agent.get_losses() #get the tensor losses in a dictionary and the item inside 
-                for key, value in losses_dict.items():
-                    logger.info(f"{TRAINING_STR} : Frame: {train_clock.get('frame')} - {key}: {value}")
+            losses_dict = agent.get_losses() #get the tensor losses in a dictionary and the item inside 
+            for key, value in losses_dict.items():
+                logger.info(f"{TRAINING_STR} : Frame: {train_clock.get('frame')} - {key}: {value}")
 
-                if wandb_session:
-                    if any(math.isnan(loss) for loss in losses_dict.values()):
-                        nan_components = [
-                                            f"{name}: {val.item()}" 
-                                            for name, val in losses_dict.items() 
-                                         ]
-                        error_details = " or ".join(nan_components)
-                        wandb_session.run.alert(title="NAN Detected",
-                                        text=f"Nan in {error_details} at frame {train_clock.get('frame')}",
-                                        level=wandb_session.AlertLevel.ERROR
-                                        )
-                        logger.error(f"NaN detected in {error_details} at frame {train_clock.get('frame')}")
-                    wandb_session.log(losses_dict)
-        
+            if wandb_session:
+                if any(math.isnan(loss) for loss in losses_dict.values()):
+                    nan_components = [
+                                        f"{name}: {val.item()}" 
+                                        for name, val in losses_dict.items() 
+                                        ]
+                    error_details = " or ".join(nan_components)
+                    wandb_session.run.alert(title="NAN Detected",
+                                    text=f"Nan in {error_details} at frame {train_clock.get('frame')}",
+                                    level=wandb_session.AlertLevel.ERROR
+                                    )
+                    logger.error(f"NaN detected in {error_details} at frame {train_clock.get('frame')}")
+                wandb_session.log(losses_dict)
+
+            logger.info(f"{TRAINING_STR}  : Frame: {train_clock.get('frame')} - Collect Time: {collect_time:.2f} seconds - Learn Time: {learn_time:.2f} seconds")
+            logger.info(f"{TRAINING_STR}  : Frame: {train_clock.get('frame')} - Learning Rate: {agent.learning_rate:.6f}")
 
 
-        if train_clock.get('frame') % params.rl_params.save_trainer_interval == 0 and train_clock.get('frame') >= params.rl_params.init_random_frames:
+        if train_clock.get('frame') % params.rl_params.save_trainer_interval == 0:
             agent.save() # Saves only the weights           
            
-        if train_clock.get('frame') % params.rl_params.evaluation_interval == 0 and train_clock.get('frame') >= params.rl_params.init_random_frames:
-            eval_func(agent, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session, TRAINING_STR)
+        if train_clock.get('frame') % params.rl_params.evaluation_interval == 0:
+            eval_agent(agent, eval_func, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session,TRAINING_STR)
             
     
     agent.save()
+    eval_agent(agent, eval_func, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session,TRAINING_STR)
     train_env.stop_recording()
     logger.info(f"{TRAINING_STR}  : Frame: {train_clock.get('frame')} - Training Finished {SUCCESS_STR}" )
 
     directory = params.paths.training_metrics
-    base_name = f"{params.rl_params.scenario_name}_rf_{params.rl_params.init_random_frames}"
+    base_name = f"{params.rl_params.scenario_name}_rf_{params.rl_params.algorithm}"
     plot_numpy_file(directory, f"MEAN_CUM_REWS_{base_name}",
                             title=f"Mean Cumulative Rewards - {params.rl_params.scenario_name}")
     plot_numpy_file(directory, f"STD_CUM_REWS_{base_name}",
                         title=f"Std Cumulative Rewards - {params.rl_params.scenario_name}")
-    '''
-    
+
