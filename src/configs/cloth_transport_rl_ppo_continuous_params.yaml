@@ -9,23 +9,24 @@ rl:
   n_states: 8                           # Number of states per agent
   n_agents: 1                            # Number of agents per environment to be controlled by RL
   n_agent_id: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  n_env: 10000                            # Number of environments for training 
+  n_env: 2                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
-  max_steps_per_episode: 200             # Taking into account the amount of skipping frames
+  max_steps_per_episode: 100             # Taking into account the amount of skipping frames
   reward:
-    type: ["target"] #["neighbor","obstacles","target"]
+    type: ["target", "obstacles", "smooth_navigation"]  #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
     distances:          #rho parameters from paper
       safe: 0.2           # m of radius
       obs: 3.0            # m of allowed distance to get near the obstacle
-      goal: 0.05         # cm to state that the goal is achieved 
+      goal: 0.10         # m to state that the goal is achieved 
     weights:
-      obs: 25
-      reach_goal: 100
       goal: 0.5
+      reach_goal: 100
+      time_penalty: 0.01
+      smooth_nav: 0.05
+      obs: 25
       neigh_collision: 25
       ovlp: 3
       ovstrch: 5
-      time_penalty: 0.01
     delta:
       ovlp: 0.7         # cm allowed to get closer
       ovstrch: 0.3      # cm allowed to get farther
@@ -35,18 +36,18 @@ rl:
   action_scaling: 1.0
 
   communication_radius: 3.0            # Communication radius between agents
-  scenario_name: "cloth_transport_target"
+  scenario_name: "cloth_transport_target_smooth_navigation_obstacles"
   log_frames:  10                # Total number of frames before it logs again
  
   # Setup collector
-  total_frames: 300               # max iterations (number of policy updates)
+  total_frames: 500               # max iterations (number of policy updates)
   frames_per_batch: 1             # Time-length of a batch
   frame_skipping: False
   skipping_frames: 5              # number of environment simulation frames to run with the same action
 
   # Setup Loss Module
-  num_learning_epochs: 5          # number of epochs to update the policy with each batch of data
-  num_mini_batches: 4             # mini batch size = num_envs * num_steps / num_mini_batches
+  num_learning_epochs: 10          # number of epochs to update the policy with each batch of data
+  num_mini_batches: 5             # mini batch size = num_envs * num_steps / num_mini_batches
     
   # Setup optimizer
   lr: 1e-4                        # learning rate for Adam optimizer 1e-4 

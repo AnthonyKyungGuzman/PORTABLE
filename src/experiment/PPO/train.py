@@ -50,6 +50,8 @@ def default_train_agent(agent,
             for _ in range(params.rl_params.max_steps_per_episode):
                 # Sample actions
                 actions = agent.act(states)
+                # actions = torch.zeros_like(actions) #TODO remove, just for testing
+                # actions[0,0] = 0.5 #TODO remove, just for testing
                 # Step the environment
                 next_states, rewards, dones, extras = train_env.step(actions)
                 # Process the step

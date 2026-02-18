@@ -23,6 +23,8 @@ genesis:
 
   show_viewer: False # parameter also passed as arg and overrides this value
 
+  test_sim: False # Disables the eval training environment and runs only the train environment, useful for testing and debugging
+
   entities:
     camera: 
       record: False
@@ -39,9 +41,10 @@ genesis:
     n_agents: 1 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 2 # length of the size of the squared arena
     ratio_eval: 2 # length of the size of the squared arena during evaluation
-    enable_obstacles: False
-    num_obstacles: 10 #  number of obstacles
-    enable_obstacles_eval: False
-    num_obstacles_eval: 10 #  number of obstacles during evaluation 
+    enable_obstacles: True
+    num_obstacles: 5 #  number of obstacles
+    enable_obstacles_eval: True
+    num_obstacles_eval: 5 #  number of obstacles during evaluation 
+    use_genesis_collision: True # If False, it will use the collision detection implemented in the environment, which is less accurate but faster. If True, it will use the collision detection implemented in Genesis, which is more accurate but slower.
 
 

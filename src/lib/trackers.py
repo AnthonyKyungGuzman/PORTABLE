@@ -278,7 +278,7 @@ class TrajectoryRecorder:
                 ax.plot(goal_data_env[0, 0], goal_data_env[0, 1], 'P', color='black', markersize=12, markeredgecolor='black', label="Init Goal Position", zorder=4) # Start
                 ax.plot(goal_data_env[-1, 0], goal_data_env[-1, 1], 'P', color='white', markersize=12, markeredgecolor='black', label="Final Goal Position", zorder=4) # End
             else:
-                goal_pos_env = self._goal_pos[0].numpy()
+                goal_pos_env = goal_data[0].numpy()
                 goal_x, goal_y = goal_pos_env[0], goal_pos_env[1]
                 # Goal is plotted as a distinctive marker ('P' for pentagon/star)
                 ax.plot(goal_x, goal_y, 'P', color='gold', markersize=12, markeredgecolor='black', 

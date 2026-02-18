@@ -34,6 +34,19 @@ Deformation and Transport of Deformable Objects via Physics-Informed Port-Hamilt
    |-- train.py
 '''
 
+# Run and train agents in environment
+
+'''
+cd src/
+python main.py --exp_name cloth_transport_rl_ppo_single_agent_rew_target_smooth_nav --genesis_log_level WARNING --genesis_vis false --genesis_params cloth_transport_genesis_params.yaml --rl_params cloth_transport_rl_ppo_continuous_params.yaml --use_wandb true
+'''
+
+# Test and evaluate agents
+'''
+cd src/
+python main.py --exp_name cloth_transport_rl_ppo_single_agent --genesis_log_level WARNING --genesis_vis true --genesis_params cloth_transport_genesis_params.yaml --rl_params cloth_transport_rl_ppo_continuous_params.yaml --use_wandb false --eval --checkpoint 5000 --weights_dir cloth_transport_rl_ppo_single_agent-2026_02_14_211333
+'''
+
 # Registry
 The entire simulation framework is designed to register any experiment, environment, reinforcement learning algorithm with different parameters.
 

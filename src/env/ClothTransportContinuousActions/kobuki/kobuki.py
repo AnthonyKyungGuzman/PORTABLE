@@ -74,6 +74,8 @@ class KobukiBase():
         '''   
         actions[:, 0] = (actions[:,0] + 1) / 2
         actions[:, 0] = torch.clamp(actions[:,0], 0.0, 1.0)
+
+        # actions[:, 1] = torch.clamp(actions[:,1], -0.5, 0.5)
         return actions
 
 
