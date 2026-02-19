@@ -42,7 +42,7 @@ genesis:
     ratio: 2 # length of the size of the squared arena
     ratio_eval: 2 # length of the size of the squared arena during evaluation
     enable_obstacles: True
-    num_obstacles: 5 #  number of obstacles
+    num_obstacles: 1 #  number of obstacles
     enable_obstacles_eval: True
     num_obstacles_eval: 5 #  number of obstacles during evaluation 
     use_genesis_collision: True # If False, it will use the collision detection implemented in the environment, which is less accurate but faster. If True, it will use the collision detection implemented in Genesis, which is more accurate but slower.

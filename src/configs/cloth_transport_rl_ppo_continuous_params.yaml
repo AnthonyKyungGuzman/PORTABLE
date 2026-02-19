@@ -9,21 +9,23 @@ rl:
   n_states: 8                           # Number of states per agent
   n_agents: 1                            # Number of agents per environment to be controlled by RL
   n_agent_id: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  n_env: 2                            # Number of environments for training 
+  n_env: 12000                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
-  max_steps_per_episode: 100             # Taking into account the amount of skipping frames
+  max_steps_per_episode: 120             # Taking into account the amount of skipping frames
   reward:
     type: ["target", "obstacles", "smooth_navigation"]  #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
     distances:          #rho parameters from paper
       safe: 0.2           # m of radius
       obs: 3.0            # m of allowed distance to get near the obstacle
-      goal: 0.10         # m to state that the goal is achieved 
+      goal: 0.50         # m to state that the goal is achieved 
     weights:
       goal: 0.5
       reach_goal: 100
       time_penalty: 0.01
       smooth_nav: 0.05
-      obs: 25
+      obs_crash: 1.0
+      obs_near: 0.3          # penalty for being near an obstacle, applied when the distance to the obstacle is less than obs_radius_factor * agent_radius
+      obs_radius_factor: 2.0 # factor to multiply the agent's radius to get the distance at which the near obstacle penalty starts to be applied
       neigh_collision: 25
       ovlp: 3
       ovstrch: 5
@@ -40,7 +42,7 @@ rl:
   log_frames:  10                # Total number of frames before it logs again
  
   # Setup collector
-  total_frames: 500               # max iterations (number of policy updates)
+  total_frames: 1000               # max iterations (number of policy updates)
   frames_per_batch: 1             # Time-length of a batch
   frame_skipping: False
   skipping_frames: 5              # number of environment simulation frames to run with the same action

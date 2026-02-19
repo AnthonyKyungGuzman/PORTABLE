@@ -37,7 +37,7 @@ class RoverManager():
         
         self._generate_rovers(scene, logger)
         self.COMM_RADIUS = comm_radius
-        self.ROVERS_RADII = torch.full((self.num_envs,self.num_rovers,1),ROVER_BASE.RADIUS,device=gs.device,dtype=gs.tc_float)
+        self.ROVERS_RADII = torch.full((self.num_envs,self.num_rovers,1),ROVER_BASE.RADIUS,device=gs.device,dtype=gs.tc_float).contiguous()
     
     def _generate_rovers(self, scene, logger):
         positions = self._get_rovers_init_position(logger)
