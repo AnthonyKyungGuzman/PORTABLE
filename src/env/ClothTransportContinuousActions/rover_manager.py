@@ -344,3 +344,11 @@ class RoverManager():
             distance = distance[env_idx]
         
         return distance
+
+    def get_rovers_formation_center(self, env_idx, init=False):
+        if init: 
+            agents_pos = self.positions
+        else:
+            agents_pos = self.get_rovers_pos(to_tensor=True, mode='3d', env_idx=env_idx)
+        formation_center = torch.mean(agents_pos, dim=1)
+        return formation_center

@@ -25,7 +25,9 @@ class ClothTransportEnv(GS_BaseEnv):
     OBSTACLE_Z_INIT_VALUE = OBSTACLE_HEIGHT/2 #if obstacles not initialized at minimum this height objects bounce and go away
     MIN_OBSTACLE_RADIUS = 0.2 
     MAX_OBSTACLE_RADIUS = 0.4
+    MAX_OBSTACLES_ALIGNED = 3 # amount of obstacles that can be aligned to determine the obstacle area
     COLLISION_THRESHOLD = 0.007 # distance between geometries to consider a collision, in meters. This is used when not using the collision detection implemented in Genesis, which is less accurate but faster. If using the collision detection implemented in Genesis, this threshold is not used and the collision is determined by the contact points between geometries.
+    GOAL_EXTRA_BOUNDARY = 1.5 # extra boundary around the goal sampling area to ensure that the goal is not sampled too close to the obstacles that are on the boundaries of the environment, in meters
 
     def __init__(self, params, mode, logger):
         super().__init__(params, mode, logger)
@@ -51,6 +53,7 @@ class ClothTransportEnv(GS_BaseEnv):
                 enable_collision=True,
                 enable_self_collision=False,
                 enable_joint_limit=True,
+                use_contact_island=True,
             ),
             show_viewer= self.env_cfg.show_viewer,
         )
@@ -61,6 +64,7 @@ class ClothTransportEnv(GS_BaseEnv):
 
         self.num_agents = self.rover_mngr.get_rovers_num() # get number of rovers, they might have changed when creating the rover manager due to the cloth size
 
+        self._calculate_env_bounds() # calculate the environment bounds based on the cloth size and the env_bounds_ratio parameter, which is a multiplier of the cloth size to determine the size of the environment. This way we can have a dynamic environment size based on the cloth size, which can be useful when changing the cloth size for different experiments. The env_bounds are given in the format [x_min, x_max, y_min, y_max].
         self._set_env_info()
 
         if self.mode == 'eval':
@@ -68,14 +72,33 @@ class ClothTransportEnv(GS_BaseEnv):
                                                           logger=self.logger,
                                                           record_dims=2, 
                                                           save_path=self.log_path)
+            
+        self.target_pos = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float).contiguous()
+        self.GOAL_RADII = torch.full((self.num_envs,1),self.GOAL_RADIUS,device=gs.device,dtype=gs.tc_float)
 
-        self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)        
+        self.curriculum_learning_update(init=True)
+        self._resample_target(torch.arange(self.num_envs,device=gs.device))
+        self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)     
+
         self._add_obstacle_entities()
         
         self.scene.build(n_envs=self.num_envs) #env_spacing=(5,5)
 
-        self.target_pos = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float).contiguous()
-        self.GOAL_RADII = torch.full((self.num_envs,1),self.GOAL_RADIUS,device=gs.device,dtype=gs.tc_float)
+        # #Debug lines to see different environment areas
+        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[0],self.env_bounds[0],1],device=self.device), torch.tensor([self.env_bounds[0],self.env_bounds[1],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[0],self.env_bounds[1],1],device=self.device), torch.tensor([self.env_bounds[1],self.env_bounds[1],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[1],self.env_bounds[1],1],device=self.device), torch.tensor([self.env_bounds[1],self.env_bounds[0],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[1],self.env_bounds[0],1],device=self.device), torch.tensor([self.env_bounds[0],self.env_bounds[0],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
+
+        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[0],1],device=self.device), torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[1],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[1],1],device=self.device), torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[1],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[1],1],device=self.device), torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[0],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[0],1],device=self.device), torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[0],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
+
+        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[0],self.target_env_bounds[0],1],device=self.device), torch.tensor([self.target_env_bounds[0],self.target_env_bounds[1],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[0],self.target_env_bounds[1],1],device=self.device), torch.tensor([self.target_env_bounds[1],self.target_env_bounds[1],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[1],self.target_env_bounds[1],1],device=self.device), torch.tensor([self.target_env_bounds[1],self.target_env_bounds[0],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
+        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[1],self.target_env_bounds[0],1],device=self.device), torch.tensor([self.target_env_bounds[0],self.target_env_bounds[0],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
 
         self.extras = SN()
 
@@ -179,9 +202,9 @@ class ClothTransportEnv(GS_BaseEnv):
 
         ratio = getattr(self.env_cfg.env, ratio_attr)
 
-        X_BOUNDARY = 1 * ratio 
-        Y_BOUNDARY = 1 * ratio           
-        self.env_bounds = [-X_BOUNDARY, X_BOUNDARY, -Y_BOUNDARY, Y_BOUNDARY]
+        X_RATIO = 1 * ratio 
+        Y_RATIO = 1 * ratio           
+        self.env_bounds_ratio = [X_RATIO, Y_RATIO]
         
         self.obstacles_enabled = getattr(self.env_cfg.env, enable_obstacles_attr)
         
@@ -205,6 +228,8 @@ class ClothTransportEnv(GS_BaseEnv):
     def _set_env_info(self):
         self.info = SN() # to store env info
         self.info.env_bounds = self.env_bounds
+        self.info.obs_env_bounds = self.obs_env_bounds
+        self.info.target_env_bounds = self.target_env_bounds
         self.info.num_obstacles = self.num_obstacles
         self.info.obstacles_radius_range = self.env_obstacle_radius_range
         self.info.num_agents = self.num_agents
@@ -212,13 +237,56 @@ class ClothTransportEnv(GS_BaseEnv):
         self.info.num_envs = self.num_envs
         self.info.num_rl_agents = self.num_rl_agents
         self.info.max_episode_length = self.max_episode_length
-    
+
+    def _calculate_env_bounds(self):
+        cloth_bounds = self.cloth.info.cloth_bounds_generalized 
+        env_bounds = [
+            (cloth_bounds[0] - ROVER_BASE.RADIUS - ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS) * self.env_bounds_ratio[0], 
+            (cloth_bounds[1] + ROVER_BASE.RADIUS + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS) * self.env_bounds_ratio[1]
+            ]
+        self.env_bounds = env_bounds
+
+        obs_env_bounds = [
+            self.env_bounds[0] - self.MIN_DISTANCE_BETWEEN_OBSTACLES*self.MAX_OBSTACLES_ALIGNED - self.MAX_OBSTACLE_RADIUS*self.MAX_OBSTACLES_ALIGNED, 
+            self.env_bounds[1] + self.MIN_DISTANCE_BETWEEN_OBSTACLES*self.MAX_OBSTACLES_ALIGNED + self.MAX_OBSTACLE_RADIUS*self.MAX_OBSTACLES_ALIGNED
+            ]
+        self.obs_env_bounds = obs_env_bounds
+
+        target_env_bounds = [
+            self.obs_env_bounds[0] - self.GOAL_EXTRA_BOUNDARY - self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE, 
+            self.obs_env_bounds[1] + self.GOAL_EXTRA_BOUNDARY + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE
+            ]
+        self.target_env_bounds = target_env_bounds # Adding a small margin to ensure goals are not placed on the boundary and away from the obstacles that are on the boundaries
+
+    def curriculum_learning_update(self, init=False):
+        if not getattr(self.rl_cfg, "curriculum_learning", False):
+            self.is_curriculum_learning = True # Default to full difficulty if CL is off
+            return
+        
+        if init:
+            total_iters = {'train': self.rl_cfg.total_frames, 
+                           'eval': int(self.rl_cfg.total_frames/self.rl_cfg.evaluation_interval)}
+            self.learning_iteration = 0
+            self.total_iters = total_iters[self.mode]
+            self.is_curriculum_learning = False
+            self.curriculm_learning_ratio = 3
+            self.curriculum_learning_starting_iteration = int(self.total_iters/self.curriculm_learning_ratio)
+            return  
+
+        self.learning_iteration += 1
+        self.is_curriculum_learning = self.learning_iteration >= self.curriculum_learning_starting_iteration
+
+
     def reset(self):
         self._reset_idx(torch.arange(self.num_envs, device=gs.device))
         if self.mode == 'eval':
             self.trajectory_recorder.clear_data()
             self.trajectory_recorder.set_goal_position(self.target_pos[..., :2])
-            self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
+
+            not_set_obstacles = self.rl_cfg.curriculum_learning and not self.is_curriculum_learning
+            if not not_set_obstacles:
+                self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
+
             self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
         return self._get_states().squeeze(1) #Fix to have n_envs, states, given that we are currenlty training only 1 agent at a time #TODO: Fix this when using several agents in the same environment
 
@@ -229,8 +297,8 @@ class ClothTransportEnv(GS_BaseEnv):
         if self.entities_cfg.cloth.visualize:
             self.cloth.update_motion(rover_mngr=self.rover_mngr,envs_idx=envs_idx)
 
-        self._resample_obstacles(envs_idx)
         self._resample_target(envs_idx)
+        self._resample_obstacles(envs_idx)
         self._reposition_obstacle_entities(envs_idx)
         self.init_goal_distance_buf[envs_idx] = self._get_rover_2_feature_distance(self.target_pos,env_idx=envs_idx, mode='2d')
         self.previous_goal_distance[envs_idx] = self._get_rover_2_feature_distance(self.target_pos,env_idx=envs_idx, mode='2d')
@@ -450,91 +518,112 @@ class ClothTransportEnv(GS_BaseEnv):
     
 
     def _resample_obstacles(self, envs_ids, init=False):
-        
-        if init:
-            if not self.obstacles_enabled:
+         
+        if not self.obstacles_enabled:
+            if init:
                 self.obstacle_radii = torch.empty((self.num_envs, self.num_obstacles), device=gs.device, dtype=gs.tc_float)
                 self.obstacle_pos = torch.empty((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float)
-                return
-                 
-            min_obs_r, max_obs_r = self.env_obstacle_radius_range
-            rand_range = max_obs_r - min_obs_r
-            self.obstacle_radii = (torch.rand(1, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r).repeat(self.num_envs,1).contiguous()
-            self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float).contiguous() 
-        
-        if not self.obstacles_enabled:
             return
 
-        out_min, out_max = self.env_bounds[0], self.env_bounds[1] # Assuming square area for simplicity
+        if init:
+            min_obs_r, max_obs_r = self.env_obstacle_radius_range
+            rand_range = max_obs_r - min_obs_r
+            # Initialize radii once to maintain O(1) memory overhead during resets
+            self.obstacle_radii = (torch.rand(1, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r).repeat(self.num_envs,1).contiguous()
+            self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float).contiguous()
 
-        H_x = (self.cloth.info.scaled_dim[0] / 2) + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS
-        H_y = (self.cloth.info.scaled_dim[1] / 2) + ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS
+        should_hide_obstacles = self.rl_cfg.curriculum_learning and not self.is_curriculum_learning
+        if should_hide_obstacles:
+            # Off-map displacement (e.g., 100 meters away)
+            self.obstacle_pos[envs_ids, :, :2] = 100.0 
+            self.obstacle_pos[envs_ids, :, 2] = self.OBSTACLE_Z_INIT_VALUE
+            return 
 
-        in_min_x, in_max_x, in_min_y, in_max_y = -H_x, H_x, -H_y, H_y
-
-        if (self.MAX_OBSTACLE_RADIUS*2) + self.MIN_DISTANCE_BETWEEN_OBSTACLES + in_max_x > out_max:
-            out_min = ((self.MAX_OBSTACLE_RADIUS*2) + self.MIN_DISTANCE_BETWEEN_OBSTACLES + in_max_x)*-1
-            out_max = (self.MAX_OBSTACLE_RADIUS*2) + self.MIN_DISTANCE_BETWEEN_OBSTACLES + in_max_x
-
-        placed_count = torch.zeros(envs_ids.numel(), dtype=torch.long, device=gs.device)
-        needs_placement = torch.ones(envs_ids.numel(), dtype=torch.bool, device=gs.device)
+        num_resample = envs_ids.numel()
+        K = 15  # Oversampling factor: How many candidates to check per obstacle
         
-        max_attempts = self.num_obstacles * 100 
-        attempt_count = 0
-
-        while torch.any(needs_placement) and attempt_count < max_attempts:
-            attempt_count += 1
-            
-            local_indices_to_fill = needs_placement.nonzero(as_tuple=True)[0]
-            num_candidates = local_indices_to_fill.numel()
-            
-            if num_candidates == 0:
-                break
-
-            global_indices_to_fill = envs_ids[local_indices_to_fill]
-
-            candidate_pos = torch.rand((num_candidates, 2), device=gs.device) * (out_max - out_min) + out_min
-            candidate_pos = torch.cat([candidate_pos, torch.ones((num_candidates, 1), device=gs.device)*self.OBSTACLE_Z_INIT_VALUE], dim=1)
-
-            #This takes into account the distance between the obstacles and the robot
-            out_of_inner = ~((candidate_pos[:, 0] >= in_min_x) & (candidate_pos[:, 0] <= in_max_x) & 
-                            (candidate_pos[:, 1] >= in_min_y) & (candidate_pos[:, 1] <= in_max_y))
-            
-            target_obs_idx = placed_count[local_indices_to_fill]
-            candidate_radii = self.obstacle_radii[global_indices_to_fill, target_obs_idx] # Shape [num_candidates]
-            
-            current_obs_pos = self.obstacle_pos[global_indices_to_fill]
-            current_obs_radii = self.obstacle_radii[global_indices_to_fill]
-            
-            # Required separation: (obs_radius + candidate_radius)^2
-            # current_obs_radii: [num_candidates, num_obstacles]
-            # candidate_radii.unsqueeze(1): [num_candidates, 1]
-            candidate_pos_obs_dim = candidate_pos.unsqueeze(1).repeat(1,self.num_obstacles,1)
-
-            min_dist_sq_obs = (current_obs_radii + candidate_radii.unsqueeze(1))**2 
-            distance_sq_obs = torch.sum((current_obs_pos - candidate_pos_obs_dim)**2, dim=-1)
-            
-            collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
-            
-            collides_final = ~out_of_inner | collides_obstacle 
+        # Interpolating position: agent_pos + alpha * (target_pos - agent_pos)
+        if self.num_agents > 1:
+            rovers_pos = self.rover_mngr.get_rovers_formation_center(env_idx=envs_ids, init=init)
+        else:
+            rovers_pos = self.rover_mngr.positions.squeeze(1) if init else self.rover_mngr.get_rovers_pos(to_tensor=True, mode='3d', env_idx=envs_ids).squeeze(1)
         
-            safe_candidate_indices = (~collides_final).nonzero(as_tuple=True)[0]
+        is_inside_x = (rovers_pos[..., 0] > self.env_bounds[0]) | (rovers_pos[..., 0] < self.env_bounds[1])
+        is_inside_y = (rovers_pos[..., 1] > self.env_bounds[0]) | (rovers_pos[..., 1] < self.env_bounds[1])
+        agent_inside_env_bounds = is_inside_x | is_inside_y
+
+        direction_to_target_vector = self.target_pos[envs_ids, :2] - rovers_pos[..., :2]
+
+        if agent_inside_env_bounds:
+            # Moves virtually rover pos to the env bounds limits so that the obstacles does not appear inside the env bounds
+            b_min = self.env_bounds[0] 
+            b_max = self.env_bounds[1]
+        
+            target_bound = torch.where(direction_to_target_vector > 0, b_max, b_min)
             
-            if safe_candidate_indices.numel() > 0:
-                succeeded_global_indices = global_indices_to_fill[safe_candidate_indices]
-                succeeded_local_indices = local_indices_to_fill[safe_candidate_indices]
-                succeeded_obs_indices = target_obs_idx[safe_candidate_indices]
+            eps = 1e-6
+            t_axes = (target_bound - rovers_pos[..., :2]) / (direction_to_target_vector + eps)
+            
+            t_hit, _ = torch.min(t_axes, dim=-1, keepdim=True)
+            
+            rovers_pos[..., :2] = rovers_pos[..., :2] + t_hit * direction_to_target_vector
 
-                self.obstacle_pos[succeeded_global_indices, succeeded_obs_indices] = candidate_pos[safe_candidate_indices]
-                placed_count[succeeded_local_indices] += 1
-                
-                # Check if an environment is now full
-                is_full = placed_count >= self.num_obstacles
-                needs_placement[is_full] = False
+        # Placing first obstacle in between the agent and the target
+        alpha = torch.rand(num_resample, 1, device=gs.device) * 0.25 + 0.2 # Alpha in [0.2, 0.45], is low because is farther away from the agent
 
-        if torch.any(needs_placement):
-            self.logger.warning(f"{WARNING_STR}: Could only place {placed_count.min().item()} out of {self.num_obstacles} obstacles in some environments after {max_attempts} attempts.")
- 
+        strategic_pos = rovers_pos[..., :2] + alpha * direction_to_target_vector
+        
+        self.obstacle_pos[envs_ids, 0, :2] = strategic_pos
+        self.obstacle_pos[envs_ids, 0, 2] = self.OBSTACLE_Z_INIT_VALUE
+
+        # Stochastic Sampling for Remaining Obstacles (idx 1 to N)
+        out_min, out_max = self.obs_env_bounds[0] + self.MAX_OBSTACLE_RADIUS, self.obs_env_bounds[1] - self.MAX_OBSTACLE_RADIUS
+        
+        # Exclusion zone boundaries (Agent footprint)
+        h_x = -(self.env_bounds[0] - self.MAX_OBSTACLE_RADIUS) #making value positive to make comparison more logical an easier to read
+        h_y = self.env_bounds[1] + self.MAX_OBSTACLE_RADIUS
+
+        for obs_idx in range(1, self.num_obstacles):
+            # Generate K candidates for this specific obstacle slot across all envs
+            # Shape: [num_resample, K, 2]
+            candidates = torch.rand((num_resample, K, 2), device=gs.device) * (out_max - out_min) + out_min
+            
+            # A. Agent Proximity Mask (True = Safe)
+            is_outside_x = (candidates[..., 0] < -h_x) | (candidates[..., 0] > h_x)
+            is_outside_y = (candidates[..., 1] < -h_y) | (candidates[..., 1] > h_y)
+            safe_agent = is_outside_x | is_outside_y
+
+            # B. Inter-Obstacle Mask (Check against previously placed obstacles 0 to obs_idx-1)
+            # current_placed: [num_resample, obs_idx, 1, 2]
+            # candidates: [num_resample, 1, K, 2]
+            current_placed = self.obstacle_pos[envs_ids, :obs_idx].unsqueeze(2)
+            cand_expanded = candidates.unsqueeze(1)
+            
+            dist_sq = torch.sum((current_placed[..., :2] - cand_expanded)**2, dim=-1)
+            
+            # Radii sum calculation
+            r_placed = self.obstacle_radii[envs_ids, :obs_idx].unsqueeze(2) # [num_resample, obs_idx, 1]
+            r_cand = self.obstacle_radii[envs_ids, obs_idx].view(-1, 1, 1)   # [num_resample, 1, 1]
+            min_dist_sq = (r_placed + r_cand + self.MIN_DISTANCE_BETWEEN_OBSTACLES)**2
+            
+            # Any collision in the 'obs_idx' dimension makes that candidate 'False'
+            safe_obs = ~torch.any(dist_sq < min_dist_sq, dim=1) 
+            
+            # C. Combined Mask and Selection
+            total_safe_mask = safe_agent & safe_obs
+            
+            # Find the index of the first 'True' candidate for each environment
+            # If no True found, argmax returns 0 (fallback)
+            first_safe_idx = torch.argmax(total_safe_mask.to(torch.int), dim=1)
+            
+            # Batch assign the chosen candidates
+            chosen_pos = candidates[torch.arange(num_resample), first_safe_idx]
+            self.obstacle_pos[envs_ids, obs_idx, :2] = chosen_pos
+            self.obstacle_pos[envs_ids, obs_idx, 2] = self.OBSTACLE_Z_INIT_VALUE
+
+            if torch.all(~total_safe_mask):
+                self.logger.warning(f"{WARNING_STR}: Could not place {obs_idx} obstacle in all environments")
+    
         # self.obstacle_pos[1,0] = torch.tensor((-3,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)     
         # self.obstacle_pos[0,0] = torch.tensor((3,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)     
 
@@ -549,77 +638,51 @@ class ClothTransportEnv(GS_BaseEnv):
 
 
 
-    def _resample_target(self, envs_idx):        
-        out_min, out_max = self.env_bounds[0], self.env_bounds[1] # Assuming square area for simplicity
+    def _resample_target(self, envs_idx):
+        """
+        Vectorized goal resampling. Enforces goal placement outside agent boundaries 
+        while ignoring obstacle constraints for initial environment setup.
+        
+        Args:
+            envs_idx (Tensor): Indices of environments requiring target resampling.
+        """
+        num_envs = envs_idx.numel()
+        # Assuming square area for simplicity
+        out_min = self.target_env_bounds[0] 
+        out_max = self.target_env_bounds[1]
 
-        H_x = (self.cloth.info.scaled_dim[0] / 2) + ROVER_BASE.MIN_TARGET_PROXIMITY
-        H_y = (self.cloth.info.scaled_dim[1] / 2) + ROVER_BASE.MIN_TARGET_PROXIMITY
+        # Define Inner Exclusion Zone
+        h_x = -self.obs_env_bounds[0] #making value positive to make comparison more logical an easier to read
+        h_y = self.obs_env_bounds[1] 
 
-        in_min_x, in_max_x, in_min_y, in_max_y = -H_x, H_x, -H_y, H_y
+        # Vectorized Candidate Generation
+        # Generating Nx samples to ensure high probability of success in a single pass
+        oversample_factor = 10
+        candidate_pos = torch.rand((num_envs * oversample_factor, 2), device=gs.device) * (out_max - out_min) + out_min
+        
+        # Logical Masking for Inner Boundary Exclusion
+        # Goal must be OUTSIDE [-h_x, h_x] and [-h_y, h_y]
+        is_outside_x = (candidate_pos[:, 0] < -h_x) | (candidate_pos[:, 0] > h_x)
+        is_outside_y = (candidate_pos[:, 1] < -h_y) | (candidate_pos[:, 1] > h_y)
+        valid_mask = is_outside_x | is_outside_y
 
-        if (self.MAX_OBSTACLE_RADIUS*2)+self.MIN_DISTANCE_BETWEEN_OBSTACLES + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE + in_max_x > out_max:
-            out_min = ((self.MAX_OBSTACLE_RADIUS*2)+self.MIN_DISTANCE_BETWEEN_OBSTACLES + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE + in_max_x)*-1
-            out_max = (self.MAX_OBSTACLE_RADIUS*2)+self.MIN_DISTANCE_BETWEEN_OBSTACLES + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE + in_max_x
+        # Efficient Assignment (Avoids while-loops)
+        # We reshape and take the first valid candidate per environment
+        candidate_pos = candidate_pos.view(num_envs, oversample_factor, 2)
+        valid_mask = valid_mask.view(num_envs, oversample_factor)
 
-        needs_goal = torch.ones(envs_idx.numel(), dtype=torch.bool, device=gs.device)
+        # Find first index where valid_mask is True for each env
+        # Use a large fill value for invalid envs to catch errors
+        first_valid_idx = torch.argmax(valid_mask.to(torch.int), dim=1)
+        
+        # Final Position Tensor Construction
+        final_targets = candidate_pos[torch.arange(num_envs), first_valid_idx]
+        z_coords = torch.ones((num_envs, 1), device=gs.device)
+        
+        self.target_pos[envs_idx] = torch.cat([final_targets, z_coords], dim=-1)
 
-        max_attempts = 1000 
-        attempt_count = 0
-
-        while torch.any(needs_goal) and attempt_count < max_attempts:
-            attempt_count += 1
-            sub_indices_to_fill = needs_goal.nonzero(as_tuple=True)[0]
-            num_candidates = sub_indices_to_fill.numel()
-            
-            if num_candidates == 0:
-                break
-                
-            # Get the global indices corresponding to the candidates
-            global_indices_to_fill = envs_idx[sub_indices_to_fill]
-            
-            candidate_pos = torch.rand((num_candidates, 2), device=gs.device) * (out_max - out_min) + out_min
-            candidate_pos = torch.cat([candidate_pos, torch.ones((num_candidates, 1), device=gs.device)], dim=1)
-
-            out_of_inner = ~((candidate_pos[:, 0] >= in_min_x) & (candidate_pos[:, 0] <= in_max_x) & 
-                            (candidate_pos[:, 1] >= in_min_y) & (candidate_pos[:, 1] <= in_max_y))
-
-            #Slicing the relevant robot/obstacle data using the global indices
-            current_obs_pos = self.obstacle_pos[global_indices_to_fill] 
-            current_obs_radii = self.obstacle_radii[global_indices_to_fill] 
-
-            candidate_pos_obs_dim = candidate_pos.unsqueeze(1).repeat(1,self.num_obstacles,1)
-            
-            # --- Check Obstacles ---
-            min_dist_sq_obs = (current_obs_radii + self.MIN_DISTANCE_BETWEEN_GOAL_AND_OBSTACLE)**2
-            distance_sq_obs = torch.sum((current_obs_pos - candidate_pos_obs_dim)**2, dim=-1)
-            collides_obstacle = torch.any(distance_sq_obs < min_dist_sq_obs, dim=1)
-            
-            # C. Combined Check and Placement
-            collides_final = ~out_of_inner | collides_obstacle 
-            
-            # Indices in the candidate batch that ARE SAFE
-            safe_candidates_indices = (~collides_final).nonzero(as_tuple=True)[0]
-            
-            if safe_candidates_indices.numel() > 0:
-                # Get the indices *in the global batch* that succeeded
-                succeeded_global_indices = global_indices_to_fill[safe_candidates_indices]
-                
-                # Place the safe goal positions into the final output tensor
-                self.target_pos[succeeded_global_indices] = candidate_pos[safe_candidates_indices].squeeze(1)
-                
-                # Mark these environments as done in the local tracking tensor
-                # We use the local index mapping: needs_goal[sub_indices_to_fill[safe_candidates_indices]]
-                succeeded_local_indices = sub_indices_to_fill[safe_candidates_indices]
-                needs_goal[succeeded_local_indices] = False
-                
-        # Check for failure
-        if torch.any(needs_goal):
-            failed_local_indices = needs_goal.nonzero(as_tuple=True)[0]
-            failed_global_indices = envs_idx[failed_local_indices].tolist()
-            self.logger.warning(f"{WARNING_STR}: Failed to place new goals in environments: {failed_global_indices} after {max_attempts} attempts.")
-
-        # self.target_pos[0,0] = 3
-        # self.target_pos[0,1] = 1.31 #1.31 
+        if torch.all(~valid_mask):
+            self.logger.warning(f"{WARNING_STR}: Failed to place new goals in all environments all")
 
     def _update_target_position(self):
         if self.env_cfg.show_viewer:

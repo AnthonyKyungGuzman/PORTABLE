@@ -15,6 +15,8 @@ class ClothManager():
         self.info.rho = entities_cfg.cloth.rho
         self.info.scaled_dim = self.info.dim*torch.tensor(self.info.scale, device=gs.device)
         self.info.position = (position[0], position[1], self.Z_INITIAL_VALUE) 
+        self.info.cloth_bounds = torch.tensor([-self.info.scaled_dim[0]/2, self.info.scaled_dim[0]/2,-self.info.scaled_dim[1]/2, self.info.scaled_dim[1]/2], device=gs.device)
+        self.info.cloth_bounds_generalized = [-torch.max(self.info.cloth_bounds), torch.max(self.info.cloth_bounds)] # generalizes bounds to square cloth
 
         self.n_envs = n_envs
         self.corner_particle_pos = None

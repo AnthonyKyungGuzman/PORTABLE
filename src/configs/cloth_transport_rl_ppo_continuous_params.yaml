@@ -15,9 +15,9 @@ rl:
   reward:
     type: ["target", "obstacles", "smooth_navigation"]  #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
     distances:          #rho parameters from paper
-      safe: 0.2           # m of radius
+      safe: 1.0           # m of radius
       obs: 3.0            # m of allowed distance to get near the obstacle
-      goal: 0.50         # m to state that the goal is achieved 
+      goal: 0.40         # m to state that the goal is achieved 
     weights:
       goal: 0.5
       reach_goal: 100
@@ -42,10 +42,12 @@ rl:
   log_frames:  10                # Total number of frames before it logs again
  
   # Setup collector
-  total_frames: 1000               # max iterations (number of policy updates)
+  total_frames: 500               # max iterations (number of policy updates)
   frames_per_batch: 1             # Time-length of a batch
   frame_skipping: False
   skipping_frames: 5              # number of environment simulation frames to run with the same action
+
+  curriculum_learning: True       # enable or disable curriculm learning
 
   # Setup Loss Module
   num_learning_epochs: 10          # number of epochs to update the policy with each batch of data

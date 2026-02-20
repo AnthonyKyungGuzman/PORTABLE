@@ -51,7 +51,7 @@ def default_train_agent(agent,
                 # Sample actions
                 actions = agent.act(states)
                 # actions = torch.zeros_like(actions) #TODO remove, just for testing
-                # actions[0,0] = 0.5 #TODO remove, just for testing
+                # actions[0,0] = 0 #TODO remove, just for testing
                 # Step the environment
                 next_states, rewards, dones, extras = train_env.step(actions)
                 # Process the step
@@ -69,6 +69,8 @@ def default_train_agent(agent,
 
             # Compute returns
             agent.compute_returns(states)
+        
+        train_env.curriculum_learning_update()
 
         # Update policy
         agent.update()
@@ -118,6 +120,7 @@ def default_train_agent(agent,
            
         if train_clock.get('frame') % params.rl_params.evaluation_interval == 0:
             eval_agent(agent, eval_func, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session,TRAINING_STR)
+            eval_env.curriculum_learning_update()
             
     
     agent.save()

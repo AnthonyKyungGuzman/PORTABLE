@@ -6,7 +6,7 @@ genesis:
   seed: 993064
   precision: '32'
   debug: False
-  logging_level: None # DEBUG, INFO, WARN, ERROR, CRITICAL, param also passed as arg and overrides this value
+  logging_level: DEBUG # DEBUG, INFO, WARN, ERROR, CRITICAL, param also passed as arg and overrides this value
   backend: "gpu"
   logger_verbose_time:  False
 
@@ -36,15 +36,15 @@ genesis:
       visualize: False
       n_cloths: 1 # max number of cloths (NOT WROKING simulator can't have heterogenous simulations)
       rho: 5 #kg/m^2
-      scale: [5.26, 5.26] # scale in x and y direction 
+      scale: [1, 1] #[5.26, 5.26] # scale in x and y direction 
   env:
     n_agents: 1 #number of agents to appear in simulation, does not requires to be controller by RL
-    ratio: 2 # length of the size of the squared arena
-    ratio_eval: 2 # length of the size of the squared arena during evaluation
+    ratio: 1 # length of the size of the squared arena (the default area is given by the cloth area (if the cloth area is not square the largest side is used and default to square area))(goal is sampled in a square of size ratio*arena_size + GOAL_EXTRA_BOUNDARY)
+    ratio_eval: 1 # length of the size of the squared arena during evaluation
     enable_obstacles: True
     num_obstacles: 1 #  number of obstacles
     enable_obstacles_eval: True
-    num_obstacles_eval: 5 #  number of obstacles during evaluation 
+    num_obstacles_eval: 3 #  number of obstacles during evaluation 
     use_genesis_collision: True # If False, it will use the collision detection implemented in the environment, which is less accurate but faster. If True, it will use the collision detection implemented in Genesis, which is more accurate but slower.
 
 
