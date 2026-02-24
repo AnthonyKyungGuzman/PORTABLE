@@ -5,7 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "genesis-world>=0.3.7",
+    "genesis-world>=0.4.0",
     "matplotlib>=3.10.7",
     "numpy>=2.3.5",
     "rsl-rl-lib==2.2.4",

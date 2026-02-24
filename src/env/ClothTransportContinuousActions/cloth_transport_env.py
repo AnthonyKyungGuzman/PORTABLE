@@ -2,7 +2,7 @@ import genesis as gs
 import math
 import torch
 import numpy as np
-import gstaichi as ti
+
 from types import SimpleNamespace as SN
 
 from env.gs_base_env import GS_BaseEnv
@@ -15,7 +15,6 @@ from lib.registry import ENVS_REGISTRY
 
 import time
 
-@ti.data_oriented
 @ENVS_REGISTRY.register("ClothTransportContinuousActionsEnv")
 class ClothTransportEnv(GS_BaseEnv):
     GOAL_RADIUS=0.1 #in cm
@@ -24,7 +23,7 @@ class ClothTransportEnv(GS_BaseEnv):
     OBSTACLE_HEIGHT = 1.5
     OBSTACLE_Z_INIT_VALUE = OBSTACLE_HEIGHT/2 #if obstacles not initialized at minimum this height objects bounce and go away
     MIN_OBSTACLE_RADIUS = 0.2 
-    MAX_OBSTACLE_RADIUS = 0.4
+    MAX_OBSTACLE_RADIUS = 0.2 #0.4
     MAX_OBSTACLES_ALIGNED = 3 # amount of obstacles that can be aligned to determine the obstacle area
     COLLISION_THRESHOLD = 0.007 # distance between geometries to consider a collision, in meters. This is used when not using the collision detection implemented in Genesis, which is less accurate but faster. If using the collision detection implemented in Genesis, this threshold is not used and the collision is determined by the contact points between geometries.
     GOAL_EXTRA_BOUNDARY = 1.5 # extra boundary around the goal sampling area to ensure that the goal is not sampled too close to the obstacles that are on the boundaries of the environment, in meters
@@ -53,7 +52,8 @@ class ClothTransportEnv(GS_BaseEnv):
                 enable_collision=True,
                 enable_self_collision=False,
                 enable_joint_limit=True,
-                use_contact_island=True,
+                # use_gjk_collision=True
+
             ),
             show_viewer= self.env_cfg.show_viewer,
         )
@@ -154,7 +154,9 @@ class ClothTransportEnv(GS_BaseEnv):
             agent_geoms = self.rover_mngr.rovers[agent_idx].agent.geoms
             agent_geoms_ids = torch.tensor([g.idx for g in agent_geoms], device=gs.device)
             self.all_agent_geoms_ids.append(agent_geoms_ids)
-        
+
+        self.was_collision_updated = False
+                
         self._pre_run_setup()
         self.reset()
 
@@ -239,6 +241,32 @@ class ClothTransportEnv(GS_BaseEnv):
         self.info.max_episode_length = self.max_episode_length
 
     def _calculate_env_bounds(self):
+        if self.num_agents == 1:
+            env_bounds = [
+                -ROVER_BASE.RADIUS*2 ,
+                ROVER_BASE.RADIUS*2
+                        ]
+            self.env_bounds = env_bounds
+
+            if self.obstacles_enabled:
+                 
+                obs_env_bounds = [
+                    self.env_bounds[0]*5 ,
+                    self.env_bounds[1]*5
+                    ]
+                
+                self.obs_env_bounds = obs_env_bounds
+
+            else:
+                self.obs_env_bounds = env_bounds
+               
+            target_env_bounds = [
+                self.obs_env_bounds[0] - ROVER_BASE.MIN_TARGET_PROXIMITY - self.GOAL_EXTRA_BOUNDARY, 
+                self.obs_env_bounds[1] + ROVER_BASE.MIN_TARGET_PROXIMITY + self.GOAL_EXTRA_BOUNDARY
+                ]
+            self.target_env_bounds = target_env_bounds
+            return
+        
         cloth_bounds = self.cloth.info.cloth_bounds_generalized 
         env_bounds = [
             (cloth_bounds[0] - ROVER_BASE.RADIUS - ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS) * self.env_bounds_ratio[0], 
@@ -293,13 +321,15 @@ class ClothTransportEnv(GS_BaseEnv):
     def _reset_idx(self, envs_idx):
         if len(envs_idx) == 0:
             return
-        self.rover_mngr.reset_rovers(envs_idx)
-        if self.entities_cfg.cloth.visualize:
-            self.cloth.update_motion(rover_mngr=self.rover_mngr,envs_idx=envs_idx)
-
+        
         self._resample_target(envs_idx)
         self._resample_obstacles(envs_idx)
         self._reposition_obstacle_entities(envs_idx)
+
+        self.rover_mngr.reset_rovers(envs_idx, self.target_pos.clone()[envs_idx])
+        if self.entities_cfg.cloth.visualize:
+            self.cloth.update_motion(rover_mngr=self.rover_mngr,envs_idx=envs_idx)
+
         self.init_goal_distance_buf[envs_idx] = self._get_rover_2_feature_distance(self.target_pos,env_idx=envs_idx, mode='2d')
         self.previous_goal_distance[envs_idx] = self._get_rover_2_feature_distance(self.target_pos,env_idx=envs_idx, mode='2d')
         self.init_obstacles_distance_buf[envs_idx] = self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=False, env_idx=envs_idx)#self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True, env_idx=envs_idx)
@@ -371,8 +401,8 @@ class ClothTransportEnv(GS_BaseEnv):
 
             self._step_computation()
             
-            rewards = self._rewards()
             collision_envs_idx = self._check_collisions()
+            rewards = self._rewards()
             _,_,_, dones_envs_idx = self._at_target()
 
             total_reward[active_envs_mask] += rewards[active_envs_mask]
@@ -401,6 +431,8 @@ class ClothTransportEnv(GS_BaseEnv):
         self.extras.dones = dones_envs_idx.nonzero(as_tuple=False).reshape(-1)
         self.extras.states = envs_states # Last state observed
         self.extras.actions = actions    # The single action commanded
+
+        self.was_collision_updated = False
 
         if self.mode == 'eval':
             # self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'), goal_pos=self.target_pos[...,:2])
@@ -543,38 +575,7 @@ class ClothTransportEnv(GS_BaseEnv):
         K = 15  # Oversampling factor: How many candidates to check per obstacle
         
         # Interpolating position: agent_pos + alpha * (target_pos - agent_pos)
-        if self.num_agents > 1:
-            rovers_pos = self.rover_mngr.get_rovers_formation_center(env_idx=envs_ids, init=init)
-        else:
-            rovers_pos = self.rover_mngr.positions.squeeze(1) if init else self.rover_mngr.get_rovers_pos(to_tensor=True, mode='3d', env_idx=envs_ids).squeeze(1)
-        
-        is_inside_x = (rovers_pos[..., 0] > self.env_bounds[0]) | (rovers_pos[..., 0] < self.env_bounds[1])
-        is_inside_y = (rovers_pos[..., 1] > self.env_bounds[0]) | (rovers_pos[..., 1] < self.env_bounds[1])
-        agent_inside_env_bounds = is_inside_x | is_inside_y
-
-        direction_to_target_vector = self.target_pos[envs_ids, :2] - rovers_pos[..., :2]
-
-        if agent_inside_env_bounds:
-            # Moves virtually rover pos to the env bounds limits so that the obstacles does not appear inside the env bounds
-            b_min = self.env_bounds[0] 
-            b_max = self.env_bounds[1]
-        
-            target_bound = torch.where(direction_to_target_vector > 0, b_max, b_min)
-            
-            eps = 1e-6
-            t_axes = (target_bound - rovers_pos[..., :2]) / (direction_to_target_vector + eps)
-            
-            t_hit, _ = torch.min(t_axes, dim=-1, keepdim=True)
-            
-            rovers_pos[..., :2] = rovers_pos[..., :2] + t_hit * direction_to_target_vector
-
-        # Placing first obstacle in between the agent and the target
-        alpha = torch.rand(num_resample, 1, device=gs.device) * 0.25 + 0.2 # Alpha in [0.2, 0.45], is low because is farther away from the agent
-
-        strategic_pos = rovers_pos[..., :2] + alpha * direction_to_target_vector
-        
-        self.obstacle_pos[envs_ids, 0, :2] = strategic_pos
-        self.obstacle_pos[envs_ids, 0, 2] = self.OBSTACLE_Z_INIT_VALUE
+        init_obstacle_count = self._handle_stategic_placement(envs_ids, num_resample,init)
 
         # Stochastic Sampling for Remaining Obstacles (idx 1 to N)
         out_min, out_max = self.obs_env_bounds[0] + self.MAX_OBSTACLE_RADIUS, self.obs_env_bounds[1] - self.MAX_OBSTACLE_RADIUS
@@ -583,7 +584,7 @@ class ClothTransportEnv(GS_BaseEnv):
         h_x = -(self.env_bounds[0] - self.MAX_OBSTACLE_RADIUS) #making value positive to make comparison more logical an easier to read
         h_y = self.env_bounds[1] + self.MAX_OBSTACLE_RADIUS
 
-        for obs_idx in range(1, self.num_obstacles):
+        for obs_idx in range(init_obstacle_count, self.num_obstacles):
             # Generate K candidates for this specific obstacle slot across all envs
             # Shape: [num_resample, K, 2]
             candidates = torch.rand((num_resample, K, 2), device=gs.device) * (out_max - out_min) + out_min
@@ -626,6 +627,45 @@ class ClothTransportEnv(GS_BaseEnv):
     
         # self.obstacle_pos[1,0] = torch.tensor((-3,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)     
         # self.obstacle_pos[0,0] = torch.tensor((3,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)     
+
+    def _handle_stategic_placement(self, envs_ids, num_resample, init):
+        if self.mode != 'eval' or torch.randint(0, 2, (1,)).item() == 0:
+            return 0
+
+        if self.num_agents > 1:
+            rovers_pos = self.rover_mngr.get_rovers_formation_center(env_idx=envs_ids, init=init)
+        else:
+            rovers_pos = self.rover_mngr.positions.squeeze(1) if init else self.rover_mngr.get_rovers_pos(to_tensor=True, mode='3d', env_idx=envs_ids).squeeze(1)
+        
+        # is_inside_x = (rovers_pos[..., 0] > self.env_bounds[0]) | (rovers_pos[..., 0] < self.env_bounds[1])
+        # is_inside_y = (rovers_pos[..., 1] > self.env_bounds[0]) | (rovers_pos[..., 1] < self.env_bounds[1])
+        # agent_inside_env_bounds = is_inside_x | is_inside_y
+
+        direction_to_target_vector = self.target_pos[envs_ids, :2] - rovers_pos[..., :2]
+
+        # if agent_inside_env_bounds:
+            # Moves virtually rover pos to the env bounds limits so that the obstacles does not appear inside the env bounds
+        b_min = self.env_bounds[0] 
+        b_max = self.env_bounds[1]
+    
+        target_bound = torch.where(direction_to_target_vector > 0, b_max, b_min)
+        
+        eps = 1e-6
+        t_axes = (target_bound - rovers_pos[..., :2]) / (direction_to_target_vector + eps)
+        
+        t_hit, _ = torch.min(t_axes, dim=-1, keepdim=True)
+        
+        rovers_pos[..., :2] = rovers_pos[..., :2] + t_hit * direction_to_target_vector
+
+        # Placing first obstacle in between the agent and the target
+        alpha = torch.rand(num_resample, 1, device=gs.device) * 0.25 + 0.2 # Alpha in [0.2, 0.45], is low because is farther away from the agent
+
+        strategic_pos = rovers_pos[..., :2] + alpha * direction_to_target_vector
+        
+        self.obstacle_pos[envs_ids, 0, :2] = strategic_pos
+        self.obstacle_pos[envs_ids, 0, 2] = self.OBSTACLE_Z_INIT_VALUE
+
+        return 1
 
 
     def _reposition_obstacle_entities(self, envs_idx=None):
@@ -687,7 +727,7 @@ class ClothTransportEnv(GS_BaseEnv):
     def _update_target_position(self):
         if self.env_cfg.show_viewer:
             # if self.mode == 'eval':
-            #     self.target_pos = self.target_pos + self.target_pos*self.dt*0.03 #move target in eval to show that the rovers are following it, this is not used for training    
+            #     self.target_pos = self.target_pos + self.target_pos*self.dt*0.01 #move target in eval to show that the rovers are following it, this is not used for training    
             self.target.set_pos(self.target_pos, zero_velocity=True)
 
 
@@ -829,9 +869,13 @@ class ClothTransportEnv(GS_BaseEnv):
 
 
     def _check_collisions(self):
+        
+        if self.was_collision_updated:
+            return self.is_collision
+
         collision_mask_obstacles = torch.zeros((self.num_envs,self.num_agents), dtype=torch.bool, device=gs.device)
         collision_mask_agents = torch.zeros((self.num_envs,self.num_agents), dtype=torch.bool, device=gs.device)
-    
+
         if self.env_cfg.env.use_genesis_collision:
 
             contact_info = self.scene.rigid_solver.collider.get_contacts()
@@ -882,7 +926,10 @@ class ClothTransportEnv(GS_BaseEnv):
 
         collision_mask = collision_mask_obstacles | collision_mask_agents
 
-        return torch.any(collision_mask,dim=-1)
+        self.is_collision = torch.any(collision_mask,dim=-1)
+        self.was_collision_updated = True
+
+        return self.is_collision
 
     def _get_states(self):
         '''
@@ -1043,20 +1090,6 @@ class ClothTransportEnv(GS_BaseEnv):
         obstacle_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
 
         if self.obstacles_enabled:
-            # obstacles_distances =  self._temp_obstacles_distance.clone()[:,self.rl_agent_id,:] #self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)[:,self.rl_agent_id,:] 
-            # _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2, keepdim=True)
-  
-            # obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=obstacles_min_distances_idx)
-
-            # obstacle_in_obs_distance_idx = (obstacle_distance  <= self.reward_cfg.distances.obs) & (obstacle_distance > self.reward_cfg.distances.safe)
-
-            # reward_in_obs_distance = -self.reward_cfg.weights.obs*torch.exp(-(obstacle_distance -self.reward_cfg.distances.safe)/self.reward_cfg.zeta.obs)
-
-            # obstacle_in_safe_distance_idx = (obstacle_distance  <= self.reward_cfg.distances.safe)
-
-            # obstacle_reward[obstacle_in_obs_distance_idx] = reward_in_obs_distance[obstacle_in_obs_distance_idx]
-            # obstacle_reward[obstacle_in_safe_distance_idx] = self.reward_cfg.weights.obs
-
             obstacles_distances =  self._temp_obstacles_distance.clone()[:,self.rl_agent_id,:] #self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)[:,self.rl_agent_id,:] 
             _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=-1, keepdim=True)
   
@@ -1066,11 +1099,14 @@ class ClothTransportEnv(GS_BaseEnv):
 
             is_unsafe = (obstacle_distance  <= self.reward_cfg.distances.safe) & is_within_obs
 
+            is_collision = self._check_collisions()
+
             upper_bound = self.reward_cfg.distances.safe * self.reward_cfg.weights.obs_radius_factor
             is_near = (obstacle_distance  <= upper_bound) & (obstacle_distance > self.reward_cfg.distances.safe) & is_within_obs
 
-            obstacle_reward[is_unsafe] = -self.reward_cfg.weights.obs_crash
+            obstacle_reward[is_unsafe] = -self.reward_cfg.weights.obs_unsafe
             obstacle_reward[is_near] = -self.reward_cfg.weights.obs_near
+            obstacle_reward[is_collision] = -self.reward_cfg.weights.obs_crash
 
         return obstacle_reward
 

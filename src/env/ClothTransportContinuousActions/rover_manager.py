@@ -30,7 +30,7 @@ class RoverManager():
         self.rovers = []
         self.num_rovers = num_rovers
         self.num_envs = num_envs
-        self.envs_idx = torch.arange(self.num_envs, device=gs.device, dtype=gs.tc_float)
+        self.envs_idx = torch.arange(self.num_envs, device=gs.device, dtype=gs.tc_int)
 
         self.info = SN()
         self.info.cloth_info = cloth_info 
@@ -47,6 +47,11 @@ class RoverManager():
             self.rovers.append(ROVER(scene, positions[i]))
      
     def _get_rovers_init_position(self,logger):
+        if self.num_rovers == 1:
+            rovers_pos = [[0.0, 0.0]]
+            z_starting_value = ROVER_BASE.Z_INITIAL_VALUE #RoverBase z starting value
+            return np.hstack([np.array(rovers_pos), np.array(z_starting_value).repeat(len(rovers_pos),axis=0)[:,None]])#concatenate z value
+
         rovers_pos = []
         cloth_pos = self.info.cloth_info.position[0:2]
         cloth_dim_half = self.info.cloth_info.scaled_dim.cpu().numpy()/2 
@@ -165,24 +170,43 @@ class RoverManager():
     def get_rovers_num(self):
         return self.num_rovers
     
-    def reset_rovers(self,env_idx=None):
+    def reset_rovers(self,env_idx=None, feature_position=None):
         self._reset_rovers_vel(env_idx)
-        self._reset_rovers_pos(env_idx)
+        self._reset_rovers_pos(env_idx, feature_position)
         
-    def _reset_rovers_pos(self,env_idx=None):
+    def _reset_rovers_pos(self,env_idx=None, feature_position=None): #TODO: Fix this for multiple agents, only front agents should look at the feature and back agents should look at front agents
         init_position = self.positions.clone()
-        init_orientation = torch.zeros((self.num_envs,self.num_rovers, 4),device=gs.device, dtype=gs.tc_float)
-        init_orientation[:,:,0] = 1
 
         if env_idx != None: 
             init_position = init_position[env_idx]
-            init_orientation = init_orientation[env_idx]
-
+        
         env_idx = self.envs_idx if env_idx == None else env_idx
+
+        init_orientation = self._get_yaw_look_at(env_idx, init_position.clone(), feature_position) 
 
         for agent_idx in range(self.num_rovers):
             self.rovers[agent_idx].agent.set_pos(init_position[:,agent_idx,:],envs_idx=env_idx, zero_velocity=True)
             self.rovers[agent_idx].agent.set_quat(init_orientation[:,agent_idx,:],envs_idx=env_idx, zero_velocity=True)
+    
+    def _get_yaw_look_at(self, env_idx, rovers_init_position, feature_position=None):
+        quats = torch.zeros((env_idx.numel(), self.num_rovers, 4), device=gs.device, dtype=gs.tc_float)
+
+        if feature_position == None:
+            quats[:,:,0] = 1
+            return quats
+
+        delta = feature_position.unsqueeze(1) - rovers_init_position 
+    
+        # Derive Yaw Angle (Rotation around Z-axis)
+        yaw = torch.atan2(delta[..., 1], delta[..., 0])
+        
+        # Construct Quaternions [w, x, y, z]
+        # Formula for pure yaw rotation: [cos(y/2), 0, 0, sin(y/2)]
+        half_yaw = yaw * 0.5
+        quats[..., 0] = torch.cos(half_yaw) # Scalar (w)
+        quats[..., 3] = torch.sin(half_yaw) # Z-component
+        
+        return quats
 
     def _reset_rovers_vel(self,env_idx=None):
         vel = torch.zeros((self.num_envs, self.num_rovers, 2),device=gs.device, dtype=gs.tc_float)
@@ -271,9 +295,6 @@ class RoverManager():
         heading = torch.atan2(siny_cosp, cosy_cosp).reshape(self.num_envs, self.num_rovers,-1)
         return heading
 
-       
-
-
 
     def update_vel(self, vel, env_idx=None):
         if env_idx != None: 
@@ -281,11 +302,11 @@ class RoverManager():
 
         env_idx = self.envs_idx if env_idx == None else env_idx
 
-        wheel_vel = ROVER_BASE.get_wheel_velocities(vel)
+        rovers_wheel_vel = ROVER_BASE.get_wheel_velocities(vel)
         for agent_idx in range(self.num_rovers):
             #self.rovers[agent_idx].agent.control_dofs_velocity(
             self.rovers[agent_idx].agent.set_dofs_velocity(
-                    wheel_vel[:,agent_idx,:], 
+                    rovers_wheel_vel[:,agent_idx,:], 
                     dofs_idx_local=self.rovers[agent_idx].dofs_idx,
                     envs_idx=env_idx
             )

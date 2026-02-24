@@ -83,7 +83,7 @@ def _get_log_dir(args):
     if args.eval or args.continue_training:
         log_dir = f"logs/" + args.weights_dir
     else:
-        log_dir = f"logs/{args.exp_name}-{datetime.now().strftime('%Y_%m_%d_%H%M%S')}"
+        log_dir = f"logs/{datetime.now().strftime('%Y_%m_%d_%H%M%S')}-{args.exp_name}"
         if os.path.exists(log_dir):
             shutil.rmtree(log_dir)
         os.makedirs(log_dir, exist_ok=True)

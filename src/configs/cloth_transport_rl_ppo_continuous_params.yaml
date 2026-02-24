@@ -9,23 +9,24 @@ rl:
   n_states: 8                           # Number of states per agent
   n_agents: 1                            # Number of agents per environment to be controlled by RL
   n_agent_id: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  n_env: 12000                            # Number of environments for training 
+  n_env: 20000                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
-  max_steps_per_episode: 120             # Taking into account the amount of skipping frames
+  max_steps_per_episode: 200             # Taking into account the amount of skipping frames
   reward:
-    type: ["target", "obstacles", "smooth_navigation"]  #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
+    type: ["target", "obstacles"]  #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
     distances:          #rho parameters from paper
-      safe: 1.0           # m of radius
+      safe: 0.2           # m of radius
       obs: 3.0            # m of allowed distance to get near the obstacle
-      goal: 0.40         # m to state that the goal is achieved 
+      goal: 0.5         # m to state that the goal is achieved 
     weights:
       goal: 0.5
       reach_goal: 100
       time_penalty: 0.01
       smooth_nav: 0.05
-      obs_crash: 1.0
+      obs_crash: 25.0
+      obs_unsafe: 1.0
       obs_near: 0.3          # penalty for being near an obstacle, applied when the distance to the obstacle is less than obs_radius_factor * agent_radius
-      obs_radius_factor: 2.0 # factor to multiply the agent's radius to get the distance at which the near obstacle penalty starts to be applied
+      obs_radius_factor: 1.5 # factor to multiply the agent's radius to get the distance at which the near obstacle penalty starts to be applied
       neigh_collision: 25
       ovlp: 3
       ovstrch: 5
@@ -38,16 +39,16 @@ rl:
   action_scaling: 1.0
 
   communication_radius: 3.0            # Communication radius between agents
-  scenario_name: "cloth_transport_target_smooth_navigation_obstacles"
+  scenario_name: "cloth_transport_target_obstacles"
   log_frames:  10                # Total number of frames before it logs again
  
   # Setup collector
-  total_frames: 500               # max iterations (number of policy updates)
+  total_frames: 200               # max iterations (number of policy updates)
   frames_per_batch: 1             # Time-length of a batch
   frame_skipping: False
   skipping_frames: 5              # number of environment simulation frames to run with the same action
 
-  curriculum_learning: True       # enable or disable curriculm learning
+  curriculum_learning: False       # enable or disable curriculm learning
 
   # Setup Loss Module
   num_learning_epochs: 10          # number of epochs to update the policy with each batch of data
@@ -86,7 +87,7 @@ rl:
   # Evaluation
   num_agents_eval: 1              # Number of agents per environment to be controlled by RL for evaluation
   n_agent_id_eval: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  max_steps_per_episode_eval: 200  # Max number of steps in simulation for the evaluation run used inside the simulation environment and for the evaluation clock 
+  max_steps_per_episode_eval: 300  # Max number of steps in simulation for the evaluation run used inside the simulation environment and for the evaluation clock 
 
   # NN architectures
   actor_hidden_layers: [128, 128]    # Hidden layers for the actor network
