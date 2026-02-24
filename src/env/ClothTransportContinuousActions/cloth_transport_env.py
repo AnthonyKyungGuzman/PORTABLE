@@ -63,9 +63,11 @@ class ClothTransportEnv(GS_BaseEnv):
         self._add_scene_entities()
 
         self.num_agents = self.rover_mngr.get_rovers_num() # get number of rovers, they might have changed when creating the rover manager due to the cloth size
+        self.num_non_rl_agents  =  self.num_agents - self.num_rl_agents
 
         self._calculate_env_bounds() # calculate the environment bounds based on the cloth size and the env_bounds_ratio parameter, which is a multiplier of the cloth size to determine the size of the environment. This way we can have a dynamic environment size based on the cloth size, which can be useful when changing the cloth size for different experiments. The env_bounds are given in the format [x_min, x_max, y_min, y_max].
         self._set_env_info()
+
 
         if self.mode == 'eval':
             self.trajectory_recorder = TrajectoryRecorder(num_rovers=self.num_agents,
@@ -81,6 +83,12 @@ class ClothTransportEnv(GS_BaseEnv):
         self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)     
 
         self._add_obstacle_entities()
+
+        if self.num_non_rl_agents > 0:
+            # offsets = init_pos - leader_pos
+            init_pos = self.rover_mngr.get_rovers_init_pos()
+            offsets = (init_pos - init_pos[:, self.env_cfg.entities.rovers.leader_id])[..., :2]
+            self.rover_mngr.init_rovers_ctrl(self.num_non_rl_agents, offsets, self.env_cfg.entities.rovers)
         
         self.scene.build(n_envs=self.num_envs) #env_spacing=(5,5)
 
@@ -202,6 +210,7 @@ class ClothTransportEnv(GS_BaseEnv):
         self.rl_agent_id        = getattr(self.rl_cfg, agent_id_attr) 
         self.max_episode_length = getattr(self.rl_cfg, step_attr)
 
+
         ratio = getattr(self.env_cfg.env, ratio_attr)
 
         X_RATIO = 1 * ratio 
@@ -316,7 +325,8 @@ class ClothTransportEnv(GS_BaseEnv):
                 self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
 
             self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
-        return self._get_states().squeeze(1) #Fix to have n_envs, states, given that we are currenlty training only 1 agent at a time #TODO: Fix this when using several agents in the same environment
+        if self.num_rl_agents > 0:
+            return self._get_states().squeeze(1) #Fix to have n_envs, states, given that we are currenlty training only 1 agent at a time #TODO: Fix this when using several agents in the same environment
 
     def _reset_idx(self, envs_idx):
         if len(envs_idx) == 0:
@@ -364,6 +374,22 @@ class ClothTransportEnv(GS_BaseEnv):
 
         # self.init_rovers_relative_distance_buf[envs_idx] = self.rover_mngr.get_rover_2_rover_distance(env_idx=envs_idx, mode='2d')
 
+
+    def step_non_rl(self):
+        states = self._get_non_rl_states()
+        vel =  self.rover_mngr.step_rovers_ctrl(states, self.target_pos.clone()[..., :2], self.obstacle_pos.clone()[..., :2])
+        self.rover_mngr.update_vel(vel) 
+
+        self._update_target_position()
+        self.scene.step()
+
+        self._step_computation()
+
+        _,_,_, dones_envs_idx = self._at_target()
+
+        self._reset_idx(dones_envs_idx.nonzero(as_tuple=False).reshape(-1))
+
+        return dones_envs_idx
 
     def step(self, actions):
 
@@ -976,7 +1002,7 @@ class ClothTransportEnv(GS_BaseEnv):
                    dim=-1
                 )
        
-        return states   
+        return states
     # def _get_states(self):
     #     '''
     #         x = [pos, vel, goal(distance, angle), obstacles(distance,angle, detected), neigh_pos (closest distance, angle, detected)]
@@ -1054,6 +1080,13 @@ class ClothTransportEnv(GS_BaseEnv):
     #             )
     #     return states
         
+    def _get_non_rl_states(self):
+        rovers_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
+        heading = self.rover_mngr.get_rovers_heading()
+        states = torch.cat((rovers_pos,heading), dim=-1)
+        return states
+
+
     def _at_target(self):
         target_distance = self._temp_target_distance.clone() #self._get_rover_2_feature_distance(self.target_pos, mode='2d')
 

@@ -12,12 +12,15 @@ from genesis.utils.geom import (
 from lib.constants import WARNING_STR
 from env.ClothTransportContinuousActions.kobuki.kobuki import KobukiBase
 from env.ClothTransportContinuousActions.kobuki.kobuki import Kobuki
+from env.ClothTransportContinuousActions.kobuki.kobuki import KobukiController
 
 ROVER_BASE_CLASSES = [KobukiBase]
 ROVER_CLASSES = [Kobuki]
+ROVER_CTRL_CLASSES = [KobukiController]
 
 ROVER = ROVER_CLASSES[0]
 ROVER_BASE = ROVER_BASE_CLASSES[0]
+ROVER_CTRL = ROVER_CTRL_CLASSES[0]
 
 
 
@@ -42,7 +45,7 @@ class RoverManager():
     def _generate_rovers(self, scene, logger):
         positions = self._get_rovers_init_position(logger)
         self.num_rovers = len(positions)
-        self.positions = torch.tensor(np.repeat(positions[np.newaxis, :, :], self.num_envs, axis=0), device=gs.device, dtype=gs.tc_float)
+        self.positions = torch.tensor(np.repeat(positions[np.newaxis, :, :], self.num_envs, axis=0), device=gs.device, dtype=gs.tc_float) # stores the init position 
         for i in range(self.num_rovers):
             self.rovers.append(ROVER(scene, positions[i]))
      
@@ -169,6 +172,17 @@ class RoverManager():
     
     def get_rovers_num(self):
         return self.num_rovers
+    
+    def init_rovers_ctrl(self, num_non_rl_rovers, offsets, params):
+        self.num_rl_rovers = self.num_rovers - num_non_rl_rovers
+        self.num_non_rl_rovers = num_non_rl_rovers
+        self.rovers_ctrl = ROVER_CTRL(self.num_envs, num_non_rl_rovers, offsets, params)
+    
+    def step_rovers_ctrl(self, states, goal_pos, obstacles):
+        return self.rovers_ctrl.step(states, goal_pos, obstacles)
+
+    def get_rovers_init_pos(self):
+        return self.positions.clone()
     
     def reset_rovers(self,env_idx=None, feature_position=None):
         self._reset_rovers_vel(env_idx)

@@ -23,7 +23,7 @@ genesis:
 
   show_viewer: False # parameter also passed as arg and overrides this value
 
-  test_sim: False # Disables the eval training environment and runs only the train environment, useful for testing and debugging
+  test_sim: True # Disables the eval training environment and runs only the train environment, useful for testing and debugging
 
   entities:
     camera: 
@@ -37,13 +37,21 @@ genesis:
       n_cloths: 1 # max number of cloths (NOT WROKING simulator can't have heterogenous simulations)
       rho: 5 #kg/m^2
       scale: [1, 1] #[5.26, 5.26] # scale in x and y direction 
+    rovers:              # parameters only for non rl rovers
+      k_p_pos: 0.5       # position proportional gain
+      k_p_angular: 0.5   # angular velocity proportional gain
+      k_p_obs: 2.0       # obstacles proportional gain
+      k_p_goal: 0.8      # goal proportional gain
+      d_min: 0.2         # min distance between rovers
+      epsilon: 0.001
+      leader_id: [0]     # leader index #TODO: fix this with RL
   env:
     n_agents: 1 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 1 # length of the size of the squared arena (the default area is given by the cloth area (if the cloth area is not square the largest side is used and default to square area))(goal is sampled in a square of size ratio*arena_size + GOAL_EXTRA_BOUNDARY)
     ratio_eval: 1 # length of the size of the squared arena during evaluation
     enable_obstacles: True
-    num_obstacles: 2 #  number of obstacles
-    enable_obstacles_eval: True
+    num_obstacles: 3 #  number of obstacles
+    enable_obstacles_eval: False
     num_obstacles_eval: 2 #  number of obstacles during evaluation 
     use_genesis_collision: True # If False, it will use the collision detection implemented in the environment, which is less accurate but faster. If True, it will use the collision detection implemented in Genesis, which is more accurate but slower.
 

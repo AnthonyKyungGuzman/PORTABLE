@@ -1,17 +1,17 @@
 rl:
   algorithm: "PPO" #"PI_MARL_SAC"
-  train_func: "PPOTrain"
-  eval_func: "PPOEval"
+  train_func: "Ctrl_PPOTrain"
+  eval_func: "Ctrl_PPOEval"
 
   n_actions: 2                            # Number of actions per agent
   is_discrete: False                     # Whether the action space is discrete or continuous
 
   n_states: 8                           # Number of states per agent
-  n_agents: 1                            # Number of agents per environment to be controlled by RL
+  n_agents: 0                            # Number of agents per environment to be controlled by RL
   n_agent_id: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
-  n_env: 20000                            # Number of environments for training 
+  n_env: 1                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
-  max_steps_per_episode: 200             # Taking into account the amount of skipping frames
+  max_steps_per_episode: 500             # Taking into account the amount of skipping frames
   reward:
     type: ["target", "obstacles"]  #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
     distances:          #rho parameters from paper

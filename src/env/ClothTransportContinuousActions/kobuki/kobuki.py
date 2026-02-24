@@ -99,67 +99,86 @@ class Kobuki(KobukiBase):
         self.dofs_idx = [self.agent.get_joint(name).dof_idx_local for name in self.JOINT_NAMES]
 
 
-
 class KobukiController(KobukiBase):
-
-    def __init__(self, robot_id, offset_formation, k_p=1.5, k_obs=2.0, d_min=0.5):
-        self.id = robot_id
-        self.offset = offset_formation # relative position in formation
-        self.k_p = k_p     
-        self.k_obs = k_obs  
-        self.d_min = d_min  # safe_distance
+    """
+    Gestor de Control Vectorizado para una flota de robots Kobuki.
+    Implementa seguimiento de trayectoria, formación rotacional y 
+    evasión de obstáculos en un solo paso de cómputo.
+    """
+    def __init__(self, num_env, num_robots, offsets, params):
+        self.num_env = num_env
+        self.N = num_robots
+        self.k_p_pos = params.k_p_pos
+        self.k_p_angular = params.k_p_angular 
+        self.k_p_obs = params.k_p_obs
+        self.k_p_goal = params.k_p_goal
+        self.d_min = params.d_min
+        self.epsilon = params.epsilon
+        self.leader_id = params.leader_id[0] # this is a list, could have more than one leader
         
-        self.max_v = self.MAX_LINEAR_VEL  # m/s
-        self.max_w = self.MAX_ANGULAR_VEL # rad/s
+        # (E N,2) [dx, dy]
+        self.offsets = offsets  #
+        
+        self.limit_v = self.MAX_LINEAR_VEL   # m/s
+        self.limit_w = self.MAX_ANGULAR_VEL  # rad/s
 
-    def compute_control(self, state, target_pose, obstacles):
+    def step(self, states, global_goals, obstacles):
         """
-        Calcula las velocidades lineal (v) y angular (w).
-        state: [x, y, theta]
-        target_pose: [x, y] del líder o punto de trayectoria
-        obstacles: Lista de [x, y] de obstáculos cercanos
+        One step for all robots
+        states: torch.tensor de forma (E, N, 3) -> [x, y, theta] per robot
+        leader_pose: torch.tensor (E, 3) -> [x_L, y_L, theta_L]
+        obstacles: torch.tensor (M, 2) -> [x, y] of M obstacels
         """
-        x, y, theta = state
-        
-        # 1. Vector de Seguimiento y Formación
-        # El objetivo real es la posición del líder más el desfase de formación
-        desired_pos = target_pose + self.offset
-        error_pos = desired_pos - np.array([x, y])
-        
-        v_attr = self.k_p * error_pos
+        pos = states[:, :, :2]    # (E, N, 2)
+        theta = states[:, :, 2]   # (E, N)
 
-        # 2. Vector de Evitación de Obstáculos (Repulsión)
-        v_rep = np.array([0.0, 0.0])
-        for obs in obstacles:
-            dist_vec = np.array([x, y]) - np.array(obs)
-            dist = np.linalg.norm(dist_vec)
-            if dist < self.d_min:
-                # Fuerza inversamente proporcional al cuadrado de la distancia
-                v_rep += self.k_obs * (1.0/dist - 1.0/self.d_min) * (dist_vec / dist**3)
+        leader_pos = pos[:, self.leader_id, :] # (E, 2)
+        leader_theta = theta[:, self.leader_id] # (E)
 
-        # 3. Vector Resultante
+        error_goal = global_goals - leader_pos
+        dist_goal = torch.norm(error_goal, dim=1, keepdim=True)
+        v_goal_dir = error_goal / (dist_goal + 1e-6)
+        
+        # Rotate offsets according to leader, so the formation rotates along with it
+        cos_l = torch.cos(leader_theta)
+        sin_l = torch.sin(leader_theta)
+
+        R = torch.stack([ torch.stack([cos_l, -sin_l], dim=-1), # (E, 2, 2)
+                          torch.stack([sin_l, cos_l], dim=-1)
+                        ], dim=1)
+        
+        # Rotated offsets: (E, N, 2) @ (E, 2, 2) -> (E, N, 2)
+        rotated_offsets = torch.bmm(self.offsets, R.transpose(1, 2))
+        target_positions = leader_pos.unsqueeze(1) + rotated_offsets
+
+        # Attraction Component (Formation Error)
+        v_attr = self.k_p_pos * (target_positions - pos)
+        # Apply velocity to reach the goal to the leader        
+        v_attr[:, self.leader_id, :] += self.k_p_goal * v_goal_dir 
+
+        # Repulsive component (Evade Obstacles)
+        v_rep = torch.zeros_like(v_attr)
+        if obstacles.numel() > 0:
+            diff = pos.unsqueeze(2) - obstacles.unsqueeze(1) # (E, N, M, 2)
+            dist = torch.norm(diff, dim=-1, keepdim=True)    # (E, N, M, 1)
+            
+            mask = (dist < self.d_min) & (dist > self.epsilon)
+            rep_scale = self.k_p_obs * (1.0/dist - 1.0/self.d_min) * (1.0/(dist**2))
+            v_rep = torch.sum(mask * rep_scale * diff, dim=2)   # Sum the effect of all obstacles
+        
+        # Fuse attraction and repulsive behaviors and convert to unicicle
         v_total = v_attr + v_rep
         
-        # 4. Transformación a Coordenadas del Robot (Uniciclo)
-        v_linear = np.linalg.norm(v_total)
-        target_angle = np.arctan2(v_total[1], v_total[0])
+        # Lineal velocity : Projection of v_total over robots axis
+        v_linear = torch.norm(v_total, dim=-1)
+        target_theta = torch.atan2(v_total[:, :, 1], v_total[:, :, 0])
         
-        # Error de orientación
-        angle_err = self.normalize_angle(target_angle - theta)
-        v_angular = 2.0 * angle_err # Ganancia proporcional de giro
+        # Angular velocity: Orientation to the resultant vector
+        angle_err = target_theta - theta
+        angle_err = torch.atan2(torch.sin(angle_err), torch.cos(angle_err))
+        v_angular = self.k_p_angular* angle_err
 
-        return self.saturate_velocities(v_linear, v_angular)
+        v_out = torch.clip(v_linear, -self.limit_v, self.limit_v)
+        w_out = torch.clip(v_angular, -self.limit_w, self.limit_w)
 
-    @staticmethod
-    def normalize_angle(angle):
-        return (angle + np.pi) % (2 * np.pi) - np.pi
-
-    def saturate_velocities(self, v, w):
-        v = np.clip(v, -self.max_v, self.max_v)
-        w = np.clip(w, -self.max_w, self.max_w)
-        return v, w
-
-    
-
-
-        
+        return torch.stack([v_out, w_out], dim=-1) 
