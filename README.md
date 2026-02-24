@@ -3,7 +3,7 @@ Deformation and Transport of Deformable Objects via Physics-Informed Port-Hamilt
 
 
 # 📁 Folder structure
-'''
+'''bash
 |-- README.md
 |-- pyproject.toml         #UV library manager showing dependencies
 |-- src/          
@@ -36,13 +36,13 @@ Deformation and Transport of Deformable Objects via Physics-Informed Port-Hamilt
 
 # Run and train agents in environment
 
-'''
+'''bash
 cd src/
 python main.py --exp_name cloth_transport_rl_ppo_single_agent_rew_target_smooth_nav --genesis_log_level WARNING --genesis_vis false --genesis_params cloth_transport_genesis_params.yaml --rl_params cloth_transport_rl_ppo_continuous_params.yaml --use_wandb true
 '''
 
 # Test and evaluate agents
-'''
+'''bash
 cd src/
 python main.py --exp_name cloth_transport_rl_ppo_single_agent --genesis_log_level WARNING --genesis_vis true --genesis_params cloth_transport_genesis_params.yaml --rl_params cloth_transport_rl_ppo_continuous_params.yaml --use_wandb false --eval --checkpoint 5000 --weights_dir cloth_transport_rl_ppo_single_agent-2026_02_14_211333
 '''
@@ -54,7 +54,7 @@ The entire simulation framework is designed to register any experiment, environm
 To register an experiment, environment or RL algorithm, go to the corresponding folder and create a folder with the name.
 In the python file created inside of the folder import one of the following:
 
-'''
+'''bash
 from lib.registry import AGENT_REGISTRY, ENVS_REGISTRY, EXPERIMENT_EVAL_REGISTRY, EXPERIMENT_TRAIN_REGISTRY
 '''
 
@@ -65,7 +65,7 @@ from lib.registry import AGENT_REGISTRY, ENVS_REGISTRY, EXPERIMENT_EVAL_REGISTRY
 
 Once the import is performed add the following decorator to the main function of the experiment, or the class you will register. An example is provided below:
 
-'''
+'''bash
 from lib.registry import AGENT_REGISTRY
 
 @AGENT_REGISTRY.register("SAC")
@@ -75,13 +75,13 @@ class SAC():
 ## Registry Inspection
 Given that it is hard to keep track of how many RL algorithms, environments and experiments are in the structure. We have provided an easier way to see what has been added by running the following command:
 
-'''
+'''bash
 cd src/
 python -m lib.inspect_registry
 '''
 An output similar to the one below should appear:
 
-'''
+'''bash
 ============================================================
                     STATIC SYSTEM AUDIT                     
 ============================================================
