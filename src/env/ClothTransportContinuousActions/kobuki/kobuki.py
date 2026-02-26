@@ -112,7 +112,7 @@ class KobukiController(KobukiBase):
         self.k_p_angular = params.k_p_angular 
         self.k_p_obs = params.k_p_obs
         self.k_p_goal = params.k_p_goal
-        self.d_min = params.d_min
+        self.obs_d_min = params.obs_d_min
         self.epsilon = params.epsilon
         self.leader_id = params.leader_id[0] # this is a list, could have more than one leader
         
@@ -121,6 +121,9 @@ class KobukiController(KobukiBase):
         
         self.limit_v = self.MAX_LINEAR_VEL   # m/s
         self.limit_w = self.MAX_ANGULAR_VEL  # rad/s
+    
+    def update_offsets(self, offsets):
+        self.offsets = offsets
 
     def step(self, states, global_goals, obstacles):
         """
@@ -162,8 +165,8 @@ class KobukiController(KobukiBase):
             diff = pos.unsqueeze(2) - obstacles.unsqueeze(1) # (E, N, M, 2)
             dist = torch.norm(diff, dim=-1, keepdim=True)    # (E, N, M, 1)
             
-            mask = (dist < self.d_min) & (dist > self.epsilon)
-            rep_scale = self.k_p_obs * (1.0/dist - 1.0/self.d_min) * (1.0/(dist**2))
+            mask = (dist < self.obs_d_min) #& (dist > self.epsilon)
+            rep_scale = self.k_p_obs * (1.0/dist - 1.0/self.obs_d_min) * (1.0/(dist**2))
             v_rep = torch.sum(mask * rep_scale * diff, dim=2)   # Sum the effect of all obstacles
         
         # Fuse attraction and repulsive behaviors and convert to unicicle

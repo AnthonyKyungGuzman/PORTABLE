@@ -27,13 +27,14 @@ def default_train_agent(agent,
                         logger,
                         wandb_session = None):
     
-    counter = 0
-    while True:
-        finished = train_env.step_non_rl()
-        if finished:
-            counter +=1
-        if counter > 10:
-            break
+    # counter = 0
+    # train_env.reset()
+    # while True:
+    #     finished = train_env.step_non_rl()
+    #     if finished.any():
+    #         counter +=1
+    #     if counter > 100:
+    #         break
    
     if wandb_session:
         for i, net in enumerate(agent.get_nets()):

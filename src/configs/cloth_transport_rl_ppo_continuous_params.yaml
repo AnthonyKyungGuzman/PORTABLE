@@ -7,8 +7,8 @@ rl:
   is_discrete: False                     # Whether the action space is discrete or continuous
 
   n_states: 8                           # Number of states per agent
-  n_agents: 0                            # Number of agents per environment to be controlled by RL
-  n_agent_id: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
+  n_agents: 1                            # Number of agents per environment to be controlled by RL
+  n_agent_id: [2]                         # Number of values to identify each agent (e.g. one-hot encoding) 
   n_env: 1                            # Number of environments for training 
   n_env_eval: 1                          # Number of environments for evaluation
   max_steps_per_episode: 500             # Taking into account the amount of skipping frames
@@ -86,7 +86,7 @@ rl:
 
   # Evaluation
   num_agents_eval: 1              # Number of agents per environment to be controlled by RL for evaluation
-  n_agent_id_eval: [0]                         # Number of values to identify each agent (e.g. one-hot encoding) 
+  n_agent_id_eval: [2]                         # Number of values to identify each agent (e.g. one-hot encoding) 
   max_steps_per_episode_eval: 300  # Max number of steps in simulation for the evaluation run used inside the simulation environment and for the evaluation clock 
 
   # NN architectures

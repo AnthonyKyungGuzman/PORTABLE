@@ -29,7 +29,7 @@ class RoverManager():
     COMM_PROBABILITY = 0.5
     COMM_RADIUS = 1.0 # Communication radius
 
-    def __init__(self,scene, cloth_info, logger, num_rovers, num_envs, comm_radius=COMM_RADIUS):
+    def __init__(self,scene, cloth_info, logger, num_rovers, num_envs, rover_params, comm_radius=COMM_RADIUS):
         self.rovers = []
         self.num_rovers = num_rovers
         self.num_envs = num_envs
@@ -41,6 +41,7 @@ class RoverManager():
         self._generate_rovers(scene, logger)
         self.COMM_RADIUS = comm_radius
         self.ROVERS_RADII = torch.full((self.num_envs,self.num_rovers,1),ROVER_BASE.RADIUS,device=gs.device,dtype=gs.tc_float).contiguous()
+        self.params = rover_params
     
     def _generate_rovers(self, scene, logger):
         positions = self._get_rovers_init_position(logger)
@@ -173,10 +174,32 @@ class RoverManager():
     def get_rovers_num(self):
         return self.num_rovers
     
-    def init_rovers_ctrl(self, num_non_rl_rovers, offsets, params):
+    def update_non_rl_num_agents(self, num_non_rl_rovers):
         self.num_rl_rovers = self.num_rovers - num_non_rl_rovers
         self.num_non_rl_rovers = num_non_rl_rovers
-        self.rovers_ctrl = ROVER_CTRL(self.num_envs, num_non_rl_rovers, offsets, params)
+    
+    def init_rovers_ctrl(self, rl_ids=None):
+        self.params.rl_ids = rl_ids
+         # offsets = init_pos - leader_pos
+        init_pos = self.get_rovers_init_pos()[:,self.params.ids,:]
+        offsets = (init_pos - init_pos[:, self.params.leader_id])[..., :2]
+        self.rovers_ctrl = ROVER_CTRL(self.num_envs, self.num_non_rl_rovers, offsets, self.params)
+
+    def update_rovers_offset(self):
+        init_pos = self.get_rovers_init_pos()[:,self.params.ids,:]
+        offsets = (init_pos - init_pos[:, self.params.leader_id])[..., :2]
+        self.rovers_ctrl.update_offsets(offsets)
+
+    def update_rl_id(self):
+        if torch.randint(0, 2, (1,)).item() == 0:
+            non_rl_id = self.params.ids[1]
+            rl_id = self.params.rl_ids[0]
+            self.params.rl_ids[0] = non_rl_id
+            self.params.ids[1] = rl_id
+            self.update_rovers_offset()
+
+        
+        return self.params.ids, self.params.rl_ids
     
     def step_rovers_ctrl(self, states, goal_pos, obstacles):
         return self.rovers_ctrl.step(states, goal_pos, obstacles)
@@ -196,11 +219,36 @@ class RoverManager():
         
         env_idx = self.envs_idx if env_idx == None else env_idx
 
-        init_orientation = self._get_yaw_look_at(env_idx, init_position.clone(), feature_position) 
+        init_position = self._get_new_init_pos(env_idx, init_position, feature_position) 
+        init_orientation = self._get_yaw_look_at(env_idx, init_position.clone(), feature_position)
+        
 
         for agent_idx in range(self.num_rovers):
             self.rovers[agent_idx].agent.set_pos(init_position[:,agent_idx,:],envs_idx=env_idx, zero_velocity=True)
             self.rovers[agent_idx].agent.set_quat(init_orientation[:,agent_idx,:],envs_idx=env_idx, zero_velocity=True)
+
+    def _get_new_init_pos(self, env_idx, init_position, feature_position=None):
+        if feature_position == None or self.num_non_rl_rovers == 0:
+            return init_position
+        
+        center = self.get_rovers_formation_center(env_idx)[..., :2] # [N, 2]
+        feature_position = feature_position[..., :2]             # [N, 2]
+        
+        # 2. Calculate the heading angle to the target
+        delta = feature_position - center
+        yaw = torch.atan2(delta[..., 1], delta[..., 0]) # [N]
+        
+        # 3. Create Rotation Matrix components
+        cos_l = torch.cos(yaw)
+        sin_l = torch.sin(yaw)
+
+        R = torch.stack([ torch.stack([cos_l, -sin_l], dim=-1), # (E, 2, 2)
+                          torch.stack([sin_l, cos_l], dim=-1)
+                        ], dim=1)
+
+        init_position[..., :2] = torch.bmm(init_position[..., :2], R.transpose(1,2))# [N, num_agents, 2]
+
+        return init_position
     
     def _get_yaw_look_at(self, env_idx, rovers_init_position, feature_position=None):
         quats = torch.zeros((env_idx.numel(), self.num_rovers, 4), device=gs.device, dtype=gs.tc_float)
@@ -387,3 +435,4 @@ class RoverManager():
             agents_pos = self.get_rovers_pos(to_tensor=True, mode='3d', env_idx=env_idx)
         formation_center = torch.mean(agents_pos, dim=1)
         return formation_center
+    

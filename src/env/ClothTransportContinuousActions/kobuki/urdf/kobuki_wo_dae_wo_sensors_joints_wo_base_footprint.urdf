@@ -183,7 +183,7 @@
 
   <link name="stick_sheet_holder_link">
     <inertial>
-      <mass value="1"/>
+      <mass value="0.2"/>
       <origin xyz="0 0 0"/>
        <!-- Solid cylinder, m=1 kg, r=0.036, h=0.04653 (axis = Z)  -->
       <inertia ixx="0.14583" ixy="0" ixz="0" iyy="0.14583" iyz="0" izz="0.125"/>
@@ -211,7 +211,7 @@
 
    <link name="sphere_sheet_holder_link">
     <inertial>
-      <mass value="1"/>
+      <mass value="0.2"/>
       <origin xyz="0 0 0"/>
         <!-- Solid cylinder, m=1 kg, r=0.036, h=0.04653 (axis = Z)  -->
       <inertia ixx="0.00196" ixy="0" ixz="0" iyy="0.00196" iyz="0" izz="0.00196"/>
