@@ -29,7 +29,7 @@ class RoverManager():
     COMM_PROBABILITY = 0.5
     COMM_RADIUS = 1.0 # Communication radius
 
-    def __init__(self,scene, cloth_info, logger, num_rovers, num_envs, rover_params, comm_radius=COMM_RADIUS):
+    def __init__(self,scene, cloth_info, logger, num_rovers, num_envs, rover_params, comm_radius=COMM_RADIUS, rl_ids=None, obs_radius=None):
         self.rovers = []
         self.num_rovers = num_rovers
         self.num_envs = num_envs
@@ -37,18 +37,29 @@ class RoverManager():
 
         self.info = SN()
         self.info.cloth_info = cloth_info 
+
+        self.params = rover_params
+        if rl_ids is not None:
+           self.params.rl_ids = rl_ids
+        
+        if obs_radius is not None:
+           self.params.obs_radius = obs_radius
+
         
         self._generate_rovers(scene, logger)
         self.COMM_RADIUS = comm_radius
         self.ROVERS_RADII = torch.full((self.num_envs,self.num_rovers,1),ROVER_BASE.RADIUS,device=gs.device,dtype=gs.tc_float).contiguous()
-        self.params = rover_params
+        
     
     def _generate_rovers(self, scene, logger):
         positions = self._get_rovers_init_position(logger)
         self.num_rovers = len(positions)
         self.positions = torch.tensor(np.repeat(positions[np.newaxis, :, :], self.num_envs, axis=0), device=gs.device, dtype=gs.tc_float) # stores the init position 
         for i in range(self.num_rovers):
-            self.rovers.append(ROVER(scene, positions[i]))
+            type = 'standard'
+            if i in self.params.rl_ids:
+                type = 'rl'
+            self.rovers.append(ROVER(scene, positions[i], type))
      
     def _get_rovers_init_position(self,logger):
         if self.num_rovers == 1:
@@ -178,8 +189,7 @@ class RoverManager():
         self.num_rl_rovers = self.num_rovers - num_non_rl_rovers
         self.num_non_rl_rovers = num_non_rl_rovers
     
-    def init_rovers_ctrl(self, rl_ids=None):
-        self.params.rl_ids = rl_ids
+    def init_rovers_ctrl(self):
          # offsets = init_pos - leader_pos
         init_pos = self.get_rovers_init_pos()[:,self.params.ids,:]
         offsets = (init_pos - init_pos[:, self.params.leader_id])[..., :2]
@@ -428,7 +438,7 @@ class RoverManager():
         
         return distance
 
-    def get_rovers_formation_center(self, env_idx, init=False):
+    def get_rovers_formation_center(self, env_idx=None, init=False):
         if init: 
             agents_pos = self.positions
         else:

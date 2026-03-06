@@ -24,19 +24,39 @@ class ClothManager():
         self.closest_particle_idx = []
         
         if display:
-            self.cloth_entity = scene.add_entity(material=gs.materials.PBD.Cloth(rho=self.info.rho,
-                                                                                 static_friction=0.08,
-                                                                                 kinetic_friction=0.1,
-                                                                                 stretch_compliance=0.01,
-                                                                                 bending_compliance=0.01,
-                                                                                 stretch_relaxation= 1,
-                                                                                 bending_relaxation=0.9,
-                                                                                 air_resistance=0), #,bending_compliance=5,,stretch_relaxation= 0.1,stretch_compliance=0.1  
+            self.cloth_entity = scene.add_entity(   material=gs.materials.PBD.Cloth(rho=1),
+                                                    # material=gs.materials.PBD.Cloth(rho=self.info.rho,
+                                                    #                              static_friction=0.08,
+                                                    #                              kinetic_friction=0.1,
+                                                    #                              stretch_compliance=0.01,
+                                                    #                              bending_compliance=0.01,
+                                                    #                              stretch_relaxation= 1,
+                                                    #                              bending_relaxation=0.9,
+                                                    #                              air_resistance=0), #,bending_compliance=5,,stretch_relaxation= 0.1,stretch_compliance=0.1  
+
+
+                                                    # rho=self.info.rho,
+                                                                                    
+                                                    #                                 static_friction=0,
+
+                                                    #                                 kinetic_friction=0,
+
+                                                    #                                 stretch_compliance=0,
+
+                                                    #                                 bending_compliance=0.0,
+
+                                                    #                                 stretch_relaxation=0.5,
+
+                                                    #                                 bending_relaxation=0.3,
+
+                                                    #                                 air_resistance=0
+
+                                                
                                                         morph=gs.morphs.Mesh(
                                                             file='meshes/cloth.obj',
                                                             scale=self.info.scale,
                                                             pos= self.info.position,
-                                                            euler=(0.0, 0, 0.0),
+                                                            euler=(0.0, 0.0, 0.0),
                                                         ),
                                                         surface=gs.surfaces.Default(
                                                                 color=(0.1725, 0.3725, 0.2039, 1.0),

@@ -185,6 +185,8 @@ def get_clock(params, logger, mode='train'):
     
     if params.continue_training:
         clock.load(params.checkpoint)
+        if max_e:
+            clock.set('instance',max_e) 
         logger.info(f"Clock state restored from: {params.checkpoint}")
     
     logger.info(f"Clock created {SUCCESS_STR}")

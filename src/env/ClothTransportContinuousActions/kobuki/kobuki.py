@@ -10,7 +10,8 @@ from types import SimpleNamespace as SN
 kobuki_urdf_files = {
     "standard": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki.urdf",
     "no_dae": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki_wo_dae.urdf",
-    "no_dae_no_sensors": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints.urdf" # kobuki_wo_dae_wo_sensors_joints_wo_base_footprint.urdf" #/
+    "no_dae_no_sensors": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints.urdf", # kobuki_wo_dae_wo_sensors_joints_wo_base_footprint.urdf" #/
+    "no_dae_no_sensors_rl": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints_rl.urdf"
     }
 
 class KobukiBase():
@@ -86,10 +87,11 @@ class KobukiBase():
 
 class Kobuki(KobukiBase):
 
-    def __init__(self, scene, position=(0.0, 0.0, KobukiBase.Z_INITIAL_VALUE)):
+    def __init__(self, scene, position=(0.0, 0.0, KobukiBase.Z_INITIAL_VALUE), type='standard'):
         self.info = SN()
         self.position = position
-        self.agent = scene.add_entity(gs.morphs.URDF(file=kobuki_urdf_files['no_dae_no_sensors'],
+        kobiki_URDF = kobuki_urdf_files['no_dae_no_sensors_rl'] if type == 'rl' else kobuki_urdf_files['no_dae_no_sensors']
+        self.agent = scene.add_entity(gs.morphs.URDF(file=kobiki_URDF,
                                                      links_to_keep=['sphere_sheet_holder_link'],
                                                      pos   = position,
                                                      euler = (0, 0, 0),
@@ -113,6 +115,7 @@ class KobukiController(KobukiBase):
         self.k_p_obs = params.k_p_obs
         self.k_p_goal = params.k_p_goal
         self.obs_d_min = params.obs_d_min
+        self.obs_radius = params.obs_radius
         self.epsilon = params.epsilon
         self.leader_id = params.leader_id[0] # this is a list, could have more than one leader
         
@@ -163,11 +166,25 @@ class KobukiController(KobukiBase):
         v_rep = torch.zeros_like(v_attr)
         if obstacles.numel() > 0:
             diff = pos.unsqueeze(2) - obstacles.unsqueeze(1) # (E, N, M, 2)
-            dist = torch.norm(diff, dim=-1, keepdim=True)    # (E, N, M, 1)
+            dist = torch.norm(diff, dim=-1, keepdim=True) - self.RADIUS - self.obs_radius   # (E, N, M, 1)
             
-            mask = (dist < self.obs_d_min) #& (dist > self.epsilon)
+            mask = (dist < self.obs_d_min) & (dist > self.epsilon)
             rep_scale = self.k_p_obs * (1.0/dist - 1.0/self.obs_d_min) * (1.0/(dist**2))
             v_rep = torch.sum(mask * rep_scale * diff, dim=2)   # Sum the effect of all obstacles
+
+            unit_rep = diff / (dist + 1e-6)
+
+            # 2. Creamos el vector tangencial (rotación de 90 grados)
+            # Si unit_rep es [dx, dy], el tangencial es [-dy, dx]
+            v_tangential = torch.stack([-unit_rep[..., 1], unit_rep[..., 0]], dim=-1)
+
+            # 3. Definimos una ganancia tangencial (k_tan)
+            k_tan = 0.5 * self.k_p_obs # Ajusta según la agresividad del giro deseada
+
+            # 4. Sumamos ambas fuerzas: Repulsión pura + Desvío lateral
+            v_rep_total = (mask * rep_scale * unit_rep) + (mask * rep_scale * k_tan * v_tangential)
+
+            v_rep = torch.sum(v_rep_total, dim=2) # Sumar sobre todos los obstáculos (M)
         
         # Fuse attraction and repulsive behaviors and convert to unicicle
         v_total = v_attr + v_rep

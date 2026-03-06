@@ -11,8 +11,8 @@ genesis:
   logger_verbose_time:  False
 
   #Sim Options params
-  dt: 0.01
-  dt_substeps: 5 #50
+  dt: 0.1
+  dt_substeps: 50
 
   #Viewer options params
   cam_fov: 30 
@@ -23,7 +23,7 @@ genesis:
 
   show_viewer: False # parameter also passed as arg and overrides this value
 
-  test_sim: True # Disables the eval training environment and runs only the train environment, useful for testing and debugging
+  test_sim: False # Disables the eval training environment and runs only the train environment, useful for testing and debugging
 
   entities:
     camera: 
@@ -36,24 +36,24 @@ genesis:
       visualize: False
       n_cloths: 1 # max number of cloths (NOT WROKING simulator can't have heterogenous simulations)
       rho: 5 #kg/m^2
-      scale: [1.5, 1.5] #[5.26, 5.26] # scale in x and y direction 
+      scale: [2.0, 2.0] #[5.26, 5.26] # scale in x and y direction 
     rovers:              # parameters only for non rl rovers
-      k_p_pos: 2.0       # position proportional gain
-      k_p_angular: 2.0   # angular velocity proportional gain
-      k_p_obs: 5.0       # obstacles proportional gain
-      k_p_goal: 2.5      # goal proportional gain
-      obs_d_min: 0.5     # min distance to get near the obstacles
+      k_p_pos: 5.0       # position proportional gain
+      k_p_angular: 5.0   # angular velocity proportional gain
+      k_p_obs: 10.0       # obstacles proportional gain
+      k_p_goal: 5      # goal proportional gain
+      obs_d_min: 1.0     # min distance to get near the obstacles
       epsilon: 0.001
       leader_id: [0]     # leader index
-      ids: [0, 1, 3]     # ids of non rl rovers, should be the same as the number of agents in the env - number of agents controlled by RL
+      ids: [0]     # ids of non rl rovers, should be the same as the number of agents in the env - number of agents controlled by RL
   env:
-    n_agents: 4 #number of agents to appear in simulation, does not requires to be controller by RL
+    n_agents: 1 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 1 # length of the size of the squared arena (the default area is given by the cloth area (if the cloth area is not square the largest side is used and default to square area))(goal is sampled in a square of size ratio*arena_size + GOAL_EXTRA_BOUNDARY)
     ratio_eval: 1 # length of the size of the squared arena during evaluation
-    enable_obstacles: False
-    num_obstacles: 5 #  number of obstacles
-    enable_obstacles_eval: False
-    num_obstacles_eval: 2 #  number of obstacles during evaluation 
+    enable_obstacles: True
+    num_obstacles: 3 #  number of obstacles
+    enable_obstacles_eval: True
+    num_obstacles_eval: 3 #  number of obstacles during evaluation 
     use_genesis_collision: True # If False, it will use the collision detection implemented in the environment, which is less accurate but faster. If True, it will use the collision detection implemented in Genesis, which is more accurate but slower.
 
 

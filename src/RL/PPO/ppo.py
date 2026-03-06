@@ -70,7 +70,7 @@ class PPO:
         self.optimizer_critic = torch.optim.Adam(self.critic.parameters(), self.learning_rate)
         
         # Add storage
-        self.storage = RolloutStorage(params.rl_params.n_env,
+        self.storage = RolloutStorage(params.rl_params.n_env*params.rl_params.n_agents,
                                       params.rl_params.max_steps_per_episode,
                                       params.rl_params.n_states,
                                       params.rl_params.n_actions,

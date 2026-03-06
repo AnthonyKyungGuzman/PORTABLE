@@ -32,7 +32,7 @@ def default_eval_agent(agent,
                     eval_clock.tick('t')
                     eval_actions_mean = agent.act(eval_obs,training=False) #returns the mean of the distribution
                     eval_obs, eval_rews, eval_dones, eval_info = eval_env.step(eval_actions_mean)
-                    eval_cum_rew += (params.rl_params.reward_scaling * torch.sum(eval_rews, dim=-1)).item()
+                    eval_cum_rew += (params.rl_params.reward_scaling * torch.sum(eval_rews, dim=0)).item() #If using more than 1 rl agent sum across agents to get the episode return
                     cum_rew[episode] = eval_cum_rew
 
                 eval_clock.tick('epi') 
