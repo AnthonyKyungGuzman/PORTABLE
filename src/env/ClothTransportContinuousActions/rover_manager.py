@@ -238,7 +238,7 @@ class RoverManager():
             self.rovers[agent_idx].agent.set_quat(init_orientation[:,agent_idx,:],envs_idx=env_idx, zero_velocity=True)
 
     def _get_new_init_pos(self, env_idx, init_position, feature_position=None):
-        if feature_position == None or self.num_non_rl_rovers == 0:
+        if feature_position == None: #or self.num_non_rl_rovers == 0:
             return init_position
         
         center = self.get_rovers_formation_center(env_idx)[..., :2] # [N, 2]

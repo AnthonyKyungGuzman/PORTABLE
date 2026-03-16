@@ -70,7 +70,8 @@ class PPO:
         self.optimizer_critic = torch.optim.Adam(self.critic.parameters(), self.learning_rate)
         
         # Add storage
-        self.storage = RolloutStorage(params.rl_params.n_env*params.rl_params.n_agents,
+        n_agents = params.rl_params.n_agents - 1 if params.rl_params.has_rl_leader else params.rl_params.n_agents 
+        self.storage = RolloutStorage(params.rl_params.n_env*n_agents,
                                       params.rl_params.max_steps_per_episode,
                                       params.rl_params.n_states,
                                       params.rl_params.n_actions,
@@ -219,9 +220,9 @@ class PPO:
         self.transition.dones = dones
 
         # Bootstrapping on time outs
-        if hasattr(extras, 'time_outs') :
+        if hasattr(extras, 'times_out') : 
             self.transition.rewards += self.gamma * torch.squeeze(
-                self.transition.values * extras.time_outs.unsqueeze(1).to(self.device),  # type: ignore
+                self.transition.values * extras.times_out.unsqueeze(1).to(self.device),  # type: ignore
                 1,
             )
 

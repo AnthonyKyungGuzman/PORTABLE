@@ -375,10 +375,16 @@ class ClothTransportEnv(GS_BaseEnv):
         self.extras.episode = SN()
 
         for reward_type in self.reward_cfg.type:
-            setattr(self.extras.episode, reward_type, (torch.mean(self.episode_sums[reward_type][envs_idx]).item()))
+            episode_sum = self.episode_sums[reward_type][envs_idx]
+            if self.rl_cfg.has_rl_leader:
+                episode_sum = episode_sum[:,1:] # if there is a leader that is not learning, we don't include its rewards in the episode sums that we log, since they are not relevant for the learning process and can be misleading when analyzing the results
+            setattr(self.extras.episode, reward_type, (torch.mean(episode_sum).item()))
             self.episode_sums[reward_type][envs_idx] = 0.0
 
-        self.extras.episode.env_return = (torch.mean(self.episode_return[envs_idx]).item())
+        episode_return = self.episode_return[envs_idx]
+        if self.rl_cfg.has_rl_leader:
+            episode_return -= self.episode_return_per_agent[envs_idx,0].squeeze(-1) # if there is a leader that is not learning, we subtract its return from the episode return that we log, since it is not relevant for the learning process and can be misleading when analyzing the results
+        self.extras.episode.env_return = (torch.mean(episode_return).item())
 
         self.episode_return[envs_idx] = 0
         self.episode_return_per_agent[envs_idx] = 0
@@ -498,6 +504,8 @@ class ClothTransportEnv(GS_BaseEnv):
         self.extras.dones = dones_envs_idx.nonzero(as_tuple=False).reshape(-1)
         self.extras.states = envs_states # Last state observed
         self.extras.actions = actions    # The single action commanded
+
+        self.extras.times_out = timeout_envs_idx.unsqueeze(-1).expand(-1,self.num_rl_agents).reshape(self.num_envs*self.num_rl_agents)
 
         self.was_collision_updated = False
 
@@ -1214,7 +1222,7 @@ class ClothTransportEnv(GS_BaseEnv):
 
         reward_in_target_distance = self.reward_cfg.weights.goal*diff_distance
 
-        if self.num_agents > 1 and self.num_rl_agents == 1:
+        if self.num_agents > 1 and self.num_rl_agents == 1 or self.rl_cfg.has_rl_leader:
             is_rl_reached_target, is_non_rl_reached_target = self._agent_target_masks()
             rl_not_reached_target = (is_non_rl_reached_target & ~is_rl_reached_target)
             target_reward[rl_not_reached_target] -= self.reward_cfg.weights.non_rl_reach_goal
