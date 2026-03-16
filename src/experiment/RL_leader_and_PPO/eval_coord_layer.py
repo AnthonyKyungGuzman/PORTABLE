@@ -121,7 +121,7 @@ def default_eval_agent(agents,
 
         eval_env.start_recording()
         coord_mngr = init_coord_layer(params, eval_env, process_formation_states, leader_agent, agent)
-        coordinate = False 
+        coordinate = True 
 
         cum_rew = np.zeros([eval_clock.get('max_episodes')])
         with torch.no_grad():

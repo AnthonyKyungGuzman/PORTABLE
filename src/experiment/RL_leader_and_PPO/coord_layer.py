@@ -54,7 +54,7 @@ class CoordinationConfig:
     """Tunable hyperparameters for the coordination policy."""
     delta_w: float = 0.001          # angular velocity threshold for obstacle avoidance
     max_linear_vel: float = 1.0    # clamp ceiling  [0, 1]
-    reduced_linear_vel: float = -0.75 # velocity when formation distance is exceeded, given that it will later be restricted to values between 0 and 1
+    reduced_linear_vel: float = -0.5 # velocity when formation distance is exceeded, given that it will later be restricted to values between 0 and 1
     consensus_weight: float = 0.0  # α  in  w_out = α·w_agent + (1-α)·w_leader
     vel_x_index: int = IDX_VEL_X
     vel_w_index: int = IDX_VEL_W
@@ -114,6 +114,7 @@ def apply_formation_rule(
 
     leader_mask  = (config.robot_types == 0)
     follower_mask= (config.robot_types == 1)
+    follower_idx = follower_mask.nonzero(as_tuple=True)[0]
     leader_idx   = leader_mask.nonzero(as_tuple=True)[0]
 
     formation_violated = (current_distances[0][leader_idx] > config.initial_distances[leader_idx]).any(dim=1)
@@ -125,6 +126,19 @@ def apply_formation_rule(
         linear_vel,
     )
 
+    actions_out[leader_idx, IDX_LINEAR_VEL] = -0.75
+    actions_out[leader_idx, IDX_ANGULAR_VEL] = torch.sign(actions_out[leader_idx, IDX_ANGULAR_VEL])*0.125
+
+    close_idx = (current_distances[0][leader_idx][0] < 0.55)
+
+    actions_out[close_idx, IDX_LINEAR_VEL] = -0.75
+    actions_out[close_idx, IDX_ANGULAR_VEL] = torch.sign(actions_out[close_idx, IDX_ANGULAR_VEL])*0.125
+
+    # distance = torch.abs(current_distances[0][leader_idx]-config.initial_distances[leader_idx])
+
+    # if (distance > 0.5).any():
+    #     actions_out[leader_idx, IDX_LINEAR_VEL] = -1
+    #     actions_out[leader_idx, IDX_ANGULAR_VEL] = 0.0
 
     return actions_out, formation_violated
 
@@ -177,6 +191,122 @@ def apply_obstacle_rule(
         obstacle_shared[:] = True
 
     return states_out, obstacle_shared,
+
+
+def apply_obstacle_rule2(
+    states:       torch.Tensor,   # (N, 13)
+    env
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    Rule 2a — Obstacle broadcast:
+        If any robot detects an obstacle, the closest detected obstacle's
+        (dist, angle, detected=1) is written into every robot's obstacle state.
+
+    Rule 2b — Angular velocity arbitration:
+        After broadcasting, for each robot:
+          * |w| <= delta_w  ->  keep own angular velocity (safe to execute)
+          * |w| >  delta_w  ->  followers use weighted consensus with the leader;
+                                leaders keep their own velocity (they are the reference)
+
+    Parameters
+    ----------
+    states      : (N, 13) current state tensor
+    robot_types : (N,)    0 for leader, 1 for follower
+    config      : CoordinationConfig
+
+    Returns
+    -------
+    states_out        : (N, 13) updated states
+    obstacle_shared   : (N,)    bool — True for all robots when broadcast occurred
+    consensus_applied : (N,)    bool — True for followers where consensus was used
+    leader_vel_applied: (N,)    bool — True for leaders whose |w| > delta_w
+    """
+    N = states.shape[0]
+    states_out         = states.clone()
+    obstacle_replaced    = torch.zeros(0, dtype=torch.bool)
+
+    rovers_distances = env.rover_mngr.get_rover_2_rover_distance(mode='2d')
+    neigh_close = (rovers_distances[0][0] < 0.3).any()
+
+
+    if neigh_close:
+        distances = rovers_distances[0][0].clone()
+        closest = distances.argmin()
+        rovers_positions = env.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
+        pos = rovers_positions[0][closest].unsqueeze(0)
+        angle_2_neigh = env._get_angle_to_feature(pos)/torch.pi 
+        states_out[0, IDX_OBS_DIST]  = distances[closest]
+        states_out[0, IDX_OBS_ANGLE] = angle_2_neigh
+        states_out[0, IDX_OBS_DET]   = 1.0
+        obstacle_replaced[0] = True
+
+    return states_out, obstacle_replaced,
+
+
+def apply_obstacle_rule3(
+    states:       torch.Tensor,   # (N, 13)
+    env
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    Rule 2a — Obstacle broadcast:
+        If any robot detects an obstacle, the closest detected obstacle's
+        (dist, angle, detected=1) is written into every robot's obstacle state.
+
+    Rule 2b — Angular velocity arbitration:
+        After broadcasting, for each robot:
+          * |w| <= delta_w  ->  keep own angular velocity (safe to execute)
+          * |w| >  delta_w  ->  followers use weighted consensus with the leader;
+                                leaders keep their own velocity (they are the reference)
+
+    Parameters
+    ----------
+    states      : (N, 13) current state tensor
+    robot_types : (N,)    0 for leader, 1 for follower
+    config      : CoordinationConfig
+
+    Returns
+    -------
+    states_out        : (N, 13) updated states
+    obstacle_shared   : (N,)    bool — True for all robots when broadcast occurred
+    consensus_applied : (N,)    bool — True for followers where consensus was used
+    leader_vel_applied: (N,)    bool — True for leaders whose |w| > delta_w
+    """
+    N = states.shape[0]
+    states_out         = states.clone()
+    obstacle_replaced    = torch.zeros(N, dtype=torch.bool)
+
+
+    # obs_detected_idx = (states_out[:, IDX_OBS_DET] > 0.5) # an object has been detected
+
+    # obs_far_idx = (states_out[:,IDX_OBS_DIST] > 0.5) & obs_detected_idx
+
+    # states_out[obs_far_idx,IDX_OBS_DIST] = 0.4
+    # obstacle_replaced[obs_detected_idx] = True
+
+
+
+    if states_out[0, IDX_OBS_DET]:
+        states_out[0, IDX_OBS_DIST]  = 0.4
+        obstacle_replaced[0] = True
+
+
+    # rovers_distances = env.rover_mngr.get_rover_2_rover_distance(mode='2d')
+    # neigh_close = (rovers_distances[0][0] < 0.3).any()
+
+
+    # if neigh_close:
+    #     distances = rovers_distances[0][0].clone()
+    #     closest = distances.argmin()
+    #     rovers_positions = env.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
+    #     pos = rovers_positions[0][closest].unsqueeze(0)
+    #     angle_2_neigh = env._get_angle_to_feature(pos)/torch.pi 
+    #     states_out[0, IDX_OBS_DIST]  = distances[closest]
+    #     states_out[0, IDX_OBS_ANGLE] = angle_2_neigh
+    #     states_out[0, IDX_OBS_DET]   = 1.0
+    #     obstacle_replaced[0] = True
+
+    return states_out, obstacle_replaced,
+
 
 def apply_angular_velocity_arbitration_rule(
     actions:       torch.Tensor,   # (N, 13)
@@ -231,7 +361,7 @@ def apply_angular_velocity_arbitration_rule2(
     actions_out         = actions.clone()
     states_out          = states.clone()
 
-    obs_detected = (states_out[3, IDX_OBS_DET] > 0.5).any()
+    obs_detected = (states_out[0, IDX_OBS_DET] > 0.5).any()
 
     consensus_applied = False
     leader_vel_applied = False
@@ -239,7 +369,7 @@ def apply_angular_velocity_arbitration_rule2(
     if obs_detected:
         consensus_applied = True
         leader_vel_applied = True
-        actions_out[:, IDX_ANGULAR_VEL] = actions_out[3, IDX_ANGULAR_VEL]
+        actions_out[:, IDX_LINEAR_VEL] = actions_out[0, IDX_LINEAR_VEL]/2
 
     return  actions_out, consensus_applied, leader_vel_applied
 
@@ -373,8 +503,10 @@ def coordinate_multi_robot(
         # s, obstacle_shared = apply_obstacle_rule(states)
         # ── follower neighbor override ───────────────────────────────────
         # s, neighbor_overridden = apply_neighbor_override_rule(states, current_distances, config)
-    
+
+        states, obstacle_shared = apply_obstacle_rule3(states, env)
         actions = config.process_formation_states_func(config.params, config.leader_agent, config.follower_agent, states, env)
+
 
         # ── angular velocity arbitration ──────────────
         # actions, consensus_applied, leader_vel_applied = apply_angular_velocity_arbitration_rule(actions, config, obstacle_shared)
@@ -382,10 +514,11 @@ def coordinate_multi_robot(
         # actions, consensus_applied, leader_vel_applied = apply_angular_velocity_arbitration_rule2(states, actions, config)
         
         # ── Formation maintenance ────────────────────────────────────────
-        a, formation_violated = apply_formation_rule(actions, current_distances, config)
+        actions, formation_violated = apply_formation_rule(actions, current_distances, config)
 
-        info = {
-        "formation_violated":  formation_violated,
+        actions, formation_violated = apply_formation_rule(actions, current_distances, config)
+
+        info = {        # "formation_violated":  formation_violated,
         # "obstacle_shared":     obstacle_shared,
         # "consensus_applied":   consensus_applied,
         # "leader_vel_applied":  leader_vel_applied,
@@ -395,14 +528,14 @@ def coordinate_multi_robot(
       
     
     else:
-        a = config.process_formation_states_func(config.params, config.leader_agent, config.follower_agent, states, env)
+        actions = config.process_formation_states_func(config.params, config.leader_agent, config.follower_agent, states, env)
         info = {}
 
     # # ── Final velocity clamping ───────────────────────────────────────────────
     # s = clamp_velocities(s, config)
 
     
-    return a, info
+    return actions, info
 
 
 # =============================================================================
