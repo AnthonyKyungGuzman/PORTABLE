@@ -31,7 +31,7 @@ def init_rl_leader(params, logger, train_clock):
 
 def process_formation_states(params, leader_agent, agent, states, env):
     n_envs = params.rl_params.n_env_eval
-    n_agents = params.rl_params.n_agents
+    n_agents = params.rl_params.num_agents_eval
     n_states = params.rl_params.n_states
     n_actions = params.rl_params.n_actions
 

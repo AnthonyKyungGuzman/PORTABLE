@@ -1036,10 +1036,35 @@ class ClothTransportEnv(GS_BaseEnv):
             formation_center_distance_not_norm = self._get_rover_2_feature_distance(formation_center, mode='2d')[:,self.rl_agent_id,:]
             formation_center_distance = torch.clamp(formation_center_distance_not_norm / self.init_formation_center_distance_buf[:,self.rl_agent_id,:] , 0.0, 1.0)
             formation_center_angle = self._get_angle_to_feature(formation_center)[:,self.rl_agent_id,:]/torch.pi
+
+
+        leader_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='3d')[:,self.env_cfg.entities.rovers.leader_id,:]
+        leader_distance = self._get_rover_2_feature_distance(leader_pos, mode='2d')
+        leader_distance = torch.clamp(leader_distance / self.init_distance_to_leader_buf[:,self.rl_agent_id,:], 0.0, 1.0)
+        leader_angle = self._get_angle_to_feature(leader_pos)/torch.pi
+
+        # replace leader distance and angle for target distance and angle 
+        leader_distance[:,self.env_cfg.entities.rovers.leader_id,:] = target_distance[:,self.env_cfg.entities.rovers.leader_id,:] 
+        leader_angle[:,self.env_cfg.entities.rovers.leader_id,:] = target_angle[:,self.env_cfg.entities.rovers.leader_id,:] 
+
    
+        # states =torch.cat((rovers_vel,
+        #                    target_distance,
+        #                    target_angle,
+        #                    neighbor_distance,
+        #                    neighbor_angle,
+        #                    neighbor_detected,
+        #                    obstacle_distance,
+        #                    obstacle_angle,
+        #                    obstacle_detected,
+        #                    formation_center_distance,
+        #                    formation_center_angle),
+        #            dim=-1
+        #         )
+        
         states =torch.cat((rovers_vel,
-                           target_distance,
-                           target_angle,
+                           leader_distance,
+                           leader_angle,
                            neighbor_distance,
                            neighbor_angle,
                            neighbor_detected,
@@ -1294,7 +1319,7 @@ class ClothTransportEnv(GS_BaseEnv):
         # neighbor_formation_reward[ovlp_idx] = self.reward_cfg.weights.ovlp
         # neighbor_formation_reward[ovstrch_idx] = self.reward_cfg.weights.ovstrch
 
-        # return neighbor_formation_reward
+        # return neighbor_formation_reward  
 
     def _reward_leader_follower(self):
         leader_follower_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
@@ -1310,6 +1335,26 @@ class ClothTransportEnv(GS_BaseEnv):
         leader_follower_reward[is_not_following] = -self.reward_cfg.weights.leader_angle
 
         return leader_follower_reward
+    
+    def _reward_leader_distance(self):
+
+        leader_distance_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
+
+        leader_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='3d')[:,self.env_cfg.entities.rovers.leader_id,:]
+
+        distance_2_leader_not_norm = self._get_rover_2_feature_distance(leader_pos, mode='2d')[:,self.rl_agent_id,:]
+        
+        distance_2_leader = distance_2_leader_not_norm/self.init_distance_to_leader_buf[:,self.rl_agent_id,:]
+
+        is_far = (distance_2_leader > self.reward_cfg.distances.leader_far)
+        is_near = (distance_2_leader < self.reward_cfg.distances.leader_near)
+        is_in_threshold = (distance_2_leader <= self.reward_cfg.distances.leader_near) & (distance_2_leader >= self.reward_cfg.distances.leader_near)
+
+        leader_distance_reward[is_far] = -self.reward_cfg.weights.leader_far_near
+        leader_distance_reward[is_near] = -self.reward_cfg.weights.leader_far_near
+        leader_distance_reward[is_in_threshold] = self.reward_cfg.weights.leader_threshold
+
+        return leader_distance_reward
 
     def _reward_smooth_navigation(self):
         smooth_navigation_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)

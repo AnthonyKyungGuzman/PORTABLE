@@ -1,0 +1,68 @@
+_wandb:
+    value:
+        cli_version: 0.25.0
+        e:
+            p0yvu6sdxilts2t3cayutyscgaspnigz:
+                args:
+                    - --exp_name
+                    - cloth_transport_rl_ppo_rew_formation_neigh_leader_obs
+                    - --genesis_log_level
+                    - WARNING
+                    - --genesis_vis
+                    - "false"
+                    - --genesis_params
+                    - cloth_transport_genesis_params.yaml
+                    - --rl_params
+                    - cloth_transport_rl_ppo_continuous_params.yaml
+                    - --use_wandb
+                    - "true"
+                codePath: src/main.py
+                codePathLocal: main.py
+                cpu_count: 24
+                cpu_count_logical: 24
+                cudaVersion: "13.0"
+                disk:
+                    /:
+                        total: "1966736678912"
+                        used: "182075650048"
+                email: kyung.guzman@gmail.com
+                executable: /home/anthony/research/DO/DeTOMAR_ws/DeTOMAR/.venv/bin/python
+                git:
+                    commit: c38c7eddf9ddd0b21a5dbac999457fdf1683a85c
+                    remote: git@github.com:AnthonyKyungGuzman/DeTOMAR.git
+                gpu: NVIDIA GeForce RTX 5090
+                gpu_count: 1
+                gpu_nvidia:
+                    - architecture: Blackwell
+                      cudaCores: 21760
+                      memoryTotal: "34190917632"
+                      name: NVIDIA GeForce RTX 5090
+                      uuid: GPU-5bdd2040-398d-e53c-ad6f-aaa608f417e4
+                host: unizar
+                memory:
+                    total: "66732601344"
+                os: Linux-6.17.0-14-generic-x86_64-with-glibc2.39
+                program: /home/anthony/research/DO/DeTOMAR_ws/DeTOMAR/src/main.py
+                python: CPython 3.12.3
+                root: logs/2026_03_17_033058-cloth_transport_rl_ppo_rew_formation_neigh_leader_obs
+                startedAt: "2026-03-17T02:30:59.531809Z"
+                writerId: p0yvu6sdxilts2t3cayutyscgaspnigz
+        m: []
+        python_version: 3.12.3
+        t:
+            "1":
+                - 1
+            "2":
+                - 1
+            "3":
+                - 1
+                - 2
+                - 13
+                - 16
+                - 62
+            "4": 3.12.3
+            "5": 0.25.0
+            "12": 0.25.0
+            "13": linux-x86_64
+num_envs:
+    value: 6000

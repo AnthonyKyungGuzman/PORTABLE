@@ -23,7 +23,7 @@ genesis:
 
   show_viewer: False # parameter also passed as arg and overrides this value
 
-  test_sim: True # Disables the eval training environment and runs only the train environment, useful for testing and debugging
+  test_sim: False # Disables the eval training environment and runs only the train environment, useful for testing and debugging
 
   entities:
     camera: 
@@ -50,7 +50,7 @@ genesis:
     n_agents: 4 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 1 # length of the size of the squared arena (the default area is given by the cloth area (if the cloth area is not square the largest side is used and default to square area))(goal is sampled in a square of size ratio*arena_size + GOAL_EXTRA_BOUNDARY)
     ratio_eval: 1 # length of the size of the squared arena during evaluation
-    enable_obstacles: False
+    enable_obstacles: True
     num_obstacles: 3 #  number of obstacles
     enable_obstacles_eval: True
     num_obstacles_eval: 3 #  number of obstacles during evaluation 

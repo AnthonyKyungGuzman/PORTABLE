@@ -30,7 +30,7 @@ def init_rl_leader(params, logger, train_clock):
 
 def process_formation_states(params, leader_agent, agent, states):
     n_envs = params.rl_params.n_env_eval
-    n_agents = params.rl_params.n_agents
+    n_agents = params.rl_params.num_agents_eval
     n_states = params.rl_params.n_states
     n_actions = params.rl_params.n_actions
 
@@ -38,7 +38,7 @@ def process_formation_states(params, leader_agent, agent, states):
 
     # Leader is index 0 in the N dimension
     leader_states = states_3d[:, 0, :]           # Shape: [M, L] (e.g., [3, 6])
-    indices = [6, 7, 8, 11, 12]
+    indices = [5, 6, 7, 11, 12]
     values = torch.tensor([1.0, 0.0, 0.0, 0.0, 0.0], device=leader_agent.device)
 
     leader_states[:, indices] = values

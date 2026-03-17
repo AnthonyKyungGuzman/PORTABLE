@@ -23,6 +23,7 @@ Follower: states [3,4] (goal) are always 0
 import torch
 from dataclasses import dataclass
 from typing import Tuple
+from env.gs_base_env import GS_BaseEnv
 
 # ── State indices ────────────────────────────────────────────────────────────
 IDX_VEL_X         = 0
@@ -129,16 +130,18 @@ def apply_formation_rule(
     actions_out[leader_idx, IDX_LINEAR_VEL] = -0.75
     actions_out[leader_idx, IDX_ANGULAR_VEL] = torch.sign(actions_out[leader_idx, IDX_ANGULAR_VEL])*0.125
 
-    close_idx = (current_distances[0][leader_idx][0] < 0.55)
 
-    actions_out[close_idx, IDX_LINEAR_VEL] = -0.75
-    actions_out[close_idx, IDX_ANGULAR_VEL] = torch.sign(actions_out[close_idx, IDX_ANGULAR_VEL])*0.125
 
-    # distance = torch.abs(current_distances[0][leader_idx]-config.initial_distances[leader_idx])
+    # close_idx = (current_distances[0][leader_idx][0] < 0.55)
 
-    # if (distance > 0.5).any():
-    #     actions_out[leader_idx, IDX_LINEAR_VEL] = -1
-    #     actions_out[leader_idx, IDX_ANGULAR_VEL] = 0.0
+    # actions_out[close_idx, IDX_LINEAR_VEL] = -0.75
+    # actions_out[close_idx, IDX_ANGULAR_VEL] = torch.sign(actions_out[close_idx, IDX_ANGULAR_VEL])*0.125
+
+    distance_norm = (current_distances[0][leader_idx]/config.initial_distances[leader_idx])
+
+    if (distance_norm > 1).any():
+        actions_out[leader_idx, IDX_LINEAR_VEL] = -1
+        actions_out[leader_idx, IDX_ANGULAR_VEL] = 0.0
 
     return actions_out, formation_violated
 
@@ -466,13 +469,29 @@ def apply_neighbor_override_rule(
 
     return states_out, neighbor_overridden
 
+def apply_goal_rule(
+         env: GS_BaseEnv, 
+         actions: torch.Tensor
+         ):
+
+    actions_out = actions.clone()
+
+    distance_2_target = env._temp_target_distance.clone()
+    goal_reached = torch.zeros(1,dtype=torch.bool)
+
+    if distance_2_target[0][0] < 0.1:
+        actions_out[0, IDX_LINEAR_VEL] = -1
+        actions_out[0, IDX_ANGULAR_VEL] = 0.0
+        goal_reached[0] = True
+    return actions_out, goal_reached
+
 
 
 # =============================================================================
 # Orchestrator — calls all rules in sequence
 # =============================================================================
 def coordinate_multi_robot(
-    env,
+    env:               GS_BaseEnv,
     states:            torch.Tensor,
     current_distances: torch.Tensor,
     config:            CoordinationConfig = None,
@@ -508,6 +527,7 @@ def coordinate_multi_robot(
         actions = config.process_formation_states_func(config.params, config.leader_agent, config.follower_agent, states, env)
 
 
+
         # ── angular velocity arbitration ──────────────
         # actions, consensus_applied, leader_vel_applied = apply_angular_velocity_arbitration_rule(actions, config, obstacle_shared)
 
@@ -515,8 +535,9 @@ def coordinate_multi_robot(
         
         # ── Formation maintenance ────────────────────────────────────────
         actions, formation_violated = apply_formation_rule(actions, current_distances, config)
+        actions, goal_reached = apply_goal_rule(env, actions)
 
-        actions, formation_violated = apply_formation_rule(actions, current_distances, config)
+        # actions, formation_violated = apply_formation_rule(actions, current_distances, config)
 
         info = {        # "formation_violated":  formation_violated,
         # "obstacle_shared":     obstacle_shared,

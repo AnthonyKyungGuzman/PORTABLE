@@ -14,7 +14,7 @@ rl:
   n_env_eval: 1                          # Number of environments for evaluation
   max_steps_per_episode: 200             # Taking into account the amount of skipping frames
   reward:
-    type: ["neighbor_collision", "leader_follower", "formation", "obstacles"]   #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
+    type: ["neighbor_collision", "leader_distance", "formation", "obstacles"]   #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
     distances:          #rho parameters from paper
       safe: 0.2           # m of radius
       obs: 3.0            # m of allowed distance to get near the obstacle
@@ -22,6 +22,8 @@ rl:
       formation_center_far: 1.2 # cm allowed to be away from the formation center 
       formation_center_near: 0.5 # cm allowed to be near from the formation center after normalizing by the initial distance to the formation center
       formation_center_threshold: 0.7 # cm distance to the formation center at which the incentive for being near the formation center starts to be applied, used only if the formation_center reward is used
+      leader_near: 0.5 #distance allowed to get near the leader
+      leader_far: 1.2  #distance allowed to be far the leader
     weights:
       goal: 0.5
       reach_goal: 100
@@ -41,6 +43,8 @@ rl:
       formation_center_far: 0.3 # penalty for being very far from the formation center, applied when the distance to the formation center is greater than formation_center_distance_far
       formation_center_threshold: 0.1 # incentive for being near from the formation center, applied when the distance to the formation center is less than formation_center_threshold
       leader_angle: 0.2     # penalty for being away from the angle to the leader, applied when the angle to the leader is greater than leader_angle_threshold
+      leader_far_near: 0.3       #penalty for being away the leader
+      leader_threshold: 0.1      #incentive for being near the leader
       ovlp: 3
       ovstrch: 5
     delta:

@@ -1,0 +1,54 @@
+{
+  "os":  "Linux-6.17.0-14-generic-x86_64-with-glibc2.39",
+  "python":  "CPython 3.12.3",
+  "startedAt":  "2026-03-17T02:30:59.531809Z",
+  "args":  [
+    "--exp_name",
+    "cloth_transport_rl_ppo_rew_formation_neigh_leader_obs",
+    "--genesis_log_level",
+    "WARNING",
+    "--genesis_vis",
+    "false",
+    "--genesis_params",
+    "cloth_transport_genesis_params.yaml",
+    "--rl_params",
+    "cloth_transport_rl_ppo_continuous_params.yaml",
+    "--use_wandb",
+    "true"
+  ],
+  "program":  "/home/anthony/research/DO/DeTOMAR_ws/DeTOMAR/src/main.py",
+  "codePath":  "src/main.py",
+  "codePathLocal":  "main.py",
+  "git":  {
+    "remote":  "git@github.com:AnthonyKyungGuzman/DeTOMAR.git",
+    "commit":  "c38c7eddf9ddd0b21a5dbac999457fdf1683a85c"
+  },
+  "email":  "kyung.guzman@gmail.com",
+  "root":  "logs/2026_03_17_033058-cloth_transport_rl_ppo_rew_formation_neigh_leader_obs",
+  "host":  "unizar",
+  "executable":  "/home/anthony/research/DO/DeTOMAR_ws/DeTOMAR/.venv/bin/python",
+  "cpu_count":  24,
+  "cpu_count_logical":  24,
+  "gpu":  "NVIDIA GeForce RTX 5090",
+  "gpu_count":  1,
+  "disk":  {
+    "/":  {
+      "total":  "1966736678912",
+      "used":  "182075650048"
+    }
+  },
+  "memory":  {
+    "total":  "66732601344"
+  },
+  "gpu_nvidia":  [
+    {
+      "name":  "NVIDIA GeForce RTX 5090",
+      "memoryTotal":  "34190917632",
+      "cudaCores":  21760,
+      "architecture":  "Blackwell",
+      "uuid":  "GPU-5bdd2040-398d-e53c-ad6f-aaa608f417e4"
+    }
+  ],
+  "cudaVersion":  "13.0",
+  "writerId":  "p0yvu6sdxilts2t3cayutyscgaspnigz"
+}
