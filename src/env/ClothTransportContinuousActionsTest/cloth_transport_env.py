@@ -59,9 +59,6 @@ class ClothTransportEnv(GS_BaseEnv):
         self.num_non_rl_agents  =  self.num_agents - self.num_rl_agents
         self.rover_mngr.update_non_rl_num_agents(self.num_non_rl_agents) # update the number of non rl agents in the rover manager, which is needed to properly initialize the rover controller when using non rl agents and to step the non rl agents in the step_non_rl function
 
-        self._set_env_info()
-
-
         if self.mode == 'eval':
             self.trajectory_recorder = TrajectoryRecorder(num_rovers=self.num_agents,
                                                           logger=self.logger,
@@ -76,6 +73,9 @@ class ClothTransportEnv(GS_BaseEnv):
         )
        
         self.obs_mngr = ObstacleManager(cfg, num_envs=self.num_envs, rover_mngr=self.rover_mngr)
+        self.num_obstacles = self.obs_mngr.cfg.num
+
+        self._set_env_info()
    
         self._resample_target(torch.arange(self.num_envs,device=gs.device))
         self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)     
@@ -202,17 +202,7 @@ class ClothTransportEnv(GS_BaseEnv):
         self.env_bounds_ratio = [X_RATIO, Y_RATIO]
         
         self.obstacles_enabled = getattr(self.env_cfg.env, enable_obstacles_attr)
-        
-        OBSTACLES_RADIUS_RANGE = None
-        NUM_OBSTACLES = 0
-
-        if self.obstacles_enabled:
-            NUM_OBSTACLES = getattr(self.env_cfg.env, num_obstacles_attr)
-            OBSTACLES_RADIUS_RANGE = [self.MIN_OBSTACLE_RADIUS, self.MAX_OBSTACLE_RADIUS] #from 20 cm to 40 cm   
-
-        self.num_obstacles = NUM_OBSTACLES
-        self.env_obstacle_radius_range = OBSTACLES_RADIUS_RANGE
-       
+              
         path_map = {
             True:  self.params.paths.evaluation,
             False: self.params.paths.training
@@ -222,11 +212,7 @@ class ClothTransportEnv(GS_BaseEnv):
 
     def _set_env_info(self):
         self.info = SN() # to store env info
-        self.info.env_bounds = self.env_bounds
-        self.info.obs_env_bounds = self.obs_env_bounds
-        self.info.target_env_bounds = self.target_env_bounds
         self.info.num_obstacles = self.num_obstacles
-        self.info.obstacles_radius_range = self.env_obstacle_radius_range
         self.info.num_agents = self.num_agents
         self.info.dt = self.dt
         self.info.num_envs = self.num_envs
@@ -393,7 +379,7 @@ class ClothTransportEnv(GS_BaseEnv):
                                        rover_params=self.entities_cfg.rovers, 
                                        comm_radius=self.rl_cfg.communication_radius,
                                        rl_ids=self.rl_agent_id,
-                                       obs_radius=self.MAX_OBSTACLE_RADIUS)
+                                       obs_radius=None)
         
                 
     def _add_camera(self):
@@ -484,7 +470,7 @@ class ClothTransportEnv(GS_BaseEnv):
             if self.mode == 'eval':
                 fixed_obstacle = True
             box_positions = self.obs_mngr.box_mngr.get_positions()
-            for box in self.obs_mngr.cfg.boxes.num:
+            for box in range(self.obs_mngr.cfg.boxes.num):
                 self.obstacles.append(self.scene.add_entity(
                         morph=gs.morphs.Box(pos=box_positions[0,box].cpu().numpy(),
                                             size=(self.obs_mngr.cfg.boxes.length,self.obs_mngr.cfg.boxes.width, self.obs_mngr.cfg.boxes.height),
@@ -492,7 +478,7 @@ class ClothTransportEnv(GS_BaseEnv):
                                             fixed=fixed_obstacle),
                 ))  
             cylinder_positions = self.obs_mngr.cyl_mngr.get_positions()
-            for cyl in self.obs_mngr.cfg.cylinders.num:
+            for cyl in range(self.obs_mngr.cfg.cylinders.num):
                 self.obstacles.append(self.scene.add_entity(
                         morph=gs.morphs.Cylinder(pos=cylinder_positions[0,cyl].cpu().numpy(),
                                                     visualization=self.env_cfg.show_viewer,

@@ -125,7 +125,7 @@ def default_eval_agent(agents,
             for episode in range(eval_clock.get(unit='max_episodes')):
                 eval_dones = [False]
                 eval_obs = eval_env.reset()
-                while  eval_env._temp_target_distance[0] > params.rl_params.reward.distances.goal:#not any(eval_dones) and eval_clock.get('frame') < eval_clock.get('max_frame'):
+                while  (eval_env._temp_target_distance[0] > params.rl_params.reward.distances.goal).any():#not any(eval_dones) and eval_clock.get('frame') < eval_clock.get('max_frame'):
                     eval_clock.tick('t')
                     curr_distances = eval_env.rover_mngr.get_rover_2_rover_distance(mode='2d')
                     eval_actions_mean, coord_info = coordinate_multi_robot(eval_env, eval_obs, curr_distances, coord_mngr, coordinate)
