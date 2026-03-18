@@ -67,6 +67,9 @@ def process_formation_states(params, leader_agent, agent, states, env):
     # Place followers back in indices 1 to N-1
     # Reshape follower_actions to [M, N-1, A] to match the slice
     actions_3d[:, 1:, :] = follower_actions.view(n_envs, n_agents - 1, n_actions)
+    # actions_3d[:, 1:, 0] = 0
+    # actions_3d[:, 1:, 1] = 0
+
 
     # 6. Final Flattening back to [M*N, A]
     actions = actions_3d.view(n_envs * n_agents, n_actions)
@@ -129,16 +132,28 @@ def default_eval_agent(agents,
                     eval_clock.tick('t')
                     curr_distances = eval_env.rover_mngr.get_rover_2_rover_distance(mode='2d')
                     eval_actions_mean, coord_info = coordinate_multi_robot(eval_env, eval_obs, curr_distances, coord_mngr, coordinate)
-                    eval_obs  = eval_env.step(eval_actions_mean)
+                    eval_obs, dones  = eval_env.step(eval_actions_mean)
+                    if dones:
+                        break
 
                 eval_clock.tick('epi') 
+
+                eval_env.path_tracker.plot(
+                                        env_idx = 0,
+                                        filename = f"{eval_clock.get('instance')}_ckpt_{episode}_ep",
+                                        show = False,
+                                        title = f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
+                                        show_steps = True,
+                                    )
+                
+                eval_env.path_tracker.save(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep", env_idx=0)
                 
 
-                eval_env.trajectory_recorder.plot_trajectories(figure_title=f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
-                                                                show_plot=False,
-                                                                file_name=f"{eval_clock.get('instance')}_ckpt_{episode}_ep")
+                # eval_env.trajectory_recorder.plot_trajectories(figure_title=f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
+                #                                                 show_plot=False,
+                #                                                 file_name=f"{eval_clock.get('instance')}_ckpt_{episode}_ep")
     
-                eval_env.trajectory_recorder.save_data(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep")
+                # eval_env.trajectory_recorder.save_data(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep")
         
 
 

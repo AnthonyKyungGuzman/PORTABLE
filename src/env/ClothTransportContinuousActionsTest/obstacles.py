@@ -11,8 +11,8 @@ import genesis as gs
 class BoxObstaclesConfig:
     """Configuration / measurements for box obstacles (meters)."""
     height: float = 3.0
-    width: float = 120.0
-    length: float = 10.0
+    width: float = 2.0
+    length: float = 22.0
     num: int = 2
 
 
@@ -147,7 +147,7 @@ class BoxObstacleManager:
 class CylinderObstaclesConfig:
     """Configuration / measurements for cylinder obstacles (meters)."""
     height: float = 2.0
-    radius: float = 0.5
+    radius: float = 0.25
     num: int = 10
 
 

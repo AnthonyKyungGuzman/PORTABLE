@@ -58,7 +58,11 @@ class RoverManager():
         for i in range(self.num_rovers):
             type = 'standard'
             if i in self.params.rl_ids:
-                type = 'rl'
+                if i == 0:
+                    type = 'leader'
+                else:
+                    type = 'rl'
+            
             self.rovers.append(ROVER(scene, positions[i], type))
      
     def _get_rovers_init_position(self,logger):

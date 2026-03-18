@@ -9,6 +9,7 @@ from env.gs_base_env import GS_BaseEnv
 from env.ClothTransportContinuousActionsTest.rover_manager import RoverManager, ROVER, ROVER_BASE
 from env.ClothTransportContinuousActionsTest.cloth_manager import ClothManager
 from env.ClothTransportContinuousActionsTest.obstacles import ObstacleManager, ObstaclesConfig, BoxObstaclesConfig, CylinderObstaclesConfig
+from env.ClothTransportContinuousActionsTest.path_tracker import TrajectoryTracker
 from lib.trackers import TrajectoryRecorder
 from lib.constants import WARNING_STR
 
@@ -59,21 +60,30 @@ class ClothTransportEnv(GS_BaseEnv):
         self.num_non_rl_agents  =  self.num_agents - self.num_rl_agents
         self.rover_mngr.update_non_rl_num_agents(self.num_non_rl_agents) # update the number of non rl agents in the rover manager, which is needed to properly initialize the rover controller when using non rl agents and to step the non rl agents in the step_non_rl function
 
-        if self.mode == 'eval':
-            self.trajectory_recorder = TrajectoryRecorder(num_rovers=self.num_agents,
-                                                          logger=self.logger,
-                                                          record_dims=2, 
-                                                          save_path=self.log_path)
+    
+            # self.trajectory_recorder = TrajectoryRecorder(num_rovers=self.num_agents,
+            #                                               logger=self.logger,
+            #                                               record_dims=2, 
+            #                                               save_path=self.log_path)
             
         self.target_pos = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float).contiguous()
 
         cfg = ObstaclesConfig(
             boxes     = BoxObstaclesConfig(num=2),
-            cylinders = CylinderObstaclesConfig(num=10),
+            cylinders = CylinderObstaclesConfig(num=14),
         )
        
         self.obs_mngr = ObstacleManager(cfg, num_envs=self.num_envs, rover_mngr=self.rover_mngr)
         self.num_obstacles = self.obs_mngr.cfg.num
+
+        if self.mode == 'eval':
+            self.path_tracker = TrajectoryTracker(
+                        num_envs     = self.num_envs,
+                        num_rovers   = self.num_agents,
+                        box_cfg      = self.obs_mngr.cfg.boxes,      # passes cfg for drawing shapes
+                        cylinder_cfg = self.obs_mngr.cfg.cylinders,
+                        save_path    = self.log_path
+            )
 
         self._set_env_info()
    
@@ -224,12 +234,19 @@ class ClothTransportEnv(GS_BaseEnv):
     def reset(self):
         self._reset_idx(torch.arange(self.num_envs, device=gs.device))
         if self.mode == 'eval':
-            self.trajectory_recorder.clear_data()
-            self.trajectory_recorder.set_goal_position(self.target_pos[..., :2])
+            self.path_tracker.reset()
+            self.path_tracker.record(
+                rover_positions= self.rover_mngr.get_rovers_pos(to_tensor=True),
+                box_positions = self.obs_mngr.box_mngr.get_positions(),
+                cylinder_positions=self.obs_mngr.cyl_mngr.get_positions(),
+                goal_positions=self.target_pos
+            )
+            # self.trajectory_recorder.clear_data()
+            # self.trajectory_recorder.set_goal_position(self.target_pos[..., :2])
 
-            # self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
+            # # self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
 
-            self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
+            # self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
         if self.num_rl_agents > 0:
             return self._get_states().reshape(self.num_envs*self.num_rl_agents, self.num_states)
         
@@ -307,12 +324,15 @@ class ClothTransportEnv(GS_BaseEnv):
         self.was_collision_updated = False
 
         if self.mode == 'eval':
+            self.path_tracker.record(
+                rover_positions= self.rover_mngr.get_rovers_pos(to_tensor=True)
+            )
             # self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'), goal_pos=self.target_pos[...,:2])
-            self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
+            # self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
 
         self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
-        return envs_states.reshape(self.num_envs*self.num_rl_agents, self.num_states)
+        return envs_states.reshape(self.num_envs*self.num_rl_agents, self.num_states), reset_envs_idx
     
     
     def _get_all_rovers_vel(self,actions):
@@ -417,24 +437,50 @@ class ClothTransportEnv(GS_BaseEnv):
     def _resample_obstacles(self, envs_ids, init=False):
         
         if self.obstacles_enabled:
-            #boxes 
-            box_positions = torch.zeros((self.num_envs, self.obs_mngr.box_mngr.num, 3), device=gs.device, dtype=gs.tc_float)
-            box_positions[0][0] =  torch.tensor((50, 25, self.obs_mngr.box_mngr.cfg.height/2),device=gs.device, dtype=gs.tc_float)
-            box_positions[0][1] =  torch.tensor((50, -25, self.obs_mngr.cfg.boxes.height/2),device=gs.device, dtype=gs.tc_float)
-            
-            #cylinders
-            cylinder_positions = torch.zeros((self.num_envs, self.obs_mngr.cfg.cylinders.num, 3), device=gs.device, dtype=gs.tc_float)
 
-            cylinder_positions[0][0] = torch.tensor((15, 0, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][1] = torch.tensor((30, 10, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][2] = torch.tensor((30, -10, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][3] = torch.tensor((45, -5, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][4] = torch.tensor((55, 5, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][5] = torch.tensor((70, -5, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][6] = torch.tensor((75, -5, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][7] = torch.tensor((85, 10, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][8] = torch.tensor((90, -10, self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
-            cylinder_positions[0][9] = torch.tensor((95, 0 , self.obs_mngr.cfg.cylinders.height/2),device=gs.device, dtype=gs.tc_float)
+            #boxes 
+            # box_positions = torch.empty((self.num_envs, self.obs_mngr.cfg.boxes.num, 3), device=gs.device, dtype=gs.tc_float)
+            box_z = self.obs_mngr.box_mngr.cfg.height/2
+
+            box_xy = torch.tensor([
+                    [10,  4.0 ],
+                    [10, -4.0 ],
+                    ], device=gs.device, dtype=gs.tc_float)  # [N, 2]
+            
+            box_z_col = torch.full((len(box_xy), 1), box_z, device=gs.device, dtype=gs.tc_float)
+            box_env0_positions = torch.cat([box_xy, box_z_col], dim=-1)  # [N, 3]
+
+            box_positions = box_env0_positions.unsqueeze(0).expand(self.num_envs, -1, -1).clone()
+
+
+            #cylinders
+            # cylinder_positions = torch.empty((self.num_envs, self.obs_mngr.cfg.cylinders.num, 3), device=gs.device, dtype=gs.tc_float)
+
+            cyl_z = self.obs_mngr.cfg.cylinders.height / 2
+
+            cyl_xy = torch.tensor([
+                    [2.5,  0.0 ],
+                    [3.0,   -2 ],
+                    [4,      2 ],
+                    [5,      0 ],
+                    [6,     -2 ],
+                    [8,      1 ],
+                    [10,     2 ],
+                    [10,    -1 ],
+                    [12,     1 ],
+                    [14,   0.0 ],
+                    [15,    -2 ],
+                    [16,     2 ],
+                    # [16,     0 ],
+                    [17,    -1 ],
+                    # [17,    -1 ],
+                    [17,     0.75 ]
+                    ], device=gs.device, dtype=gs.tc_float)  # [N, 2]
+
+            cyl_z_col = torch.full((len(cyl_xy), 1), cyl_z, device=gs.device, dtype=gs.tc_float)
+            cyl_env0_positions = torch.cat([cyl_xy, cyl_z_col], dim=-1)  # [N, 3]
+
+            cylinder_positions = cyl_env0_positions.unsqueeze(0).expand(self.num_envs, -1, -1).clone()
 
             self.obs_mngr.set_positions(box_positions, cylinder_positions)
 
@@ -450,7 +496,7 @@ class ClothTransportEnv(GS_BaseEnv):
             envs_idx (Tensor): Indices of environments requiring target resampling.
         """
         
-        self.target_pos[envs_idx] = torch.tensor((100,0,1), device=gs.device, dtype=gs.tc_float)
+        self.target_pos[envs_idx] = torch.tensor((20,0,1), device=gs.device, dtype=gs.tc_float)
 
 
 
@@ -657,7 +703,8 @@ class ClothTransportEnv(GS_BaseEnv):
 
             obstacles_idx = (temp_obstacle_distance  <= self.reward_cfg.distances.obs)
 
-            obstacle_distance[obstacles_idx] = torch.clamp(temp_obstacle_distance[obstacles_idx] / temp_init_obstacle_distance[obstacles_idx] , 0.0, 1.0)
+            # obstacle_distance[obstacles_idx] = torch.clamp(temp_obstacle_distance[obstacles_idx] / temp_init_obstacle_distance[obstacles_idx] , 0.0, 1.0)
+            obstacle_distance[obstacles_idx] = torch.clamp(temp_obstacle_distance[obstacles_idx] /self.reward_cfg.distances.obs , 0.0, 1.0)
             obstacle_angle[obstacles_idx] = temp_obstacle_angle[obstacles_idx]
             obstacle_detected[obstacles_idx] = 1    
 
