@@ -1,6 +1,6 @@
 
 genesis:
-  env_name: "ClothTransportContinuousActionsEnv"
+  env_name: "ClothTransportContinuousActionsEnvTest" #"ClothTransportContinuousActionsEnv"
 
   #Init params
   seed: 993064
@@ -18,8 +18,8 @@ genesis:
   cam_fov: 30 
   cam_res: [1280, 720]
   max_FPS: 60
-  cam_pos: [15.0, 0.0, 5.0]
-  cam_lookat: [0.0, 0.0, 0.0]
+  cam_pos: [10.0, 0.0, 30.0]
+  cam_lookat: [10.0, 0.0, 0.0]
 
   show_viewer: False # parameter also passed as arg and overrides this value
 

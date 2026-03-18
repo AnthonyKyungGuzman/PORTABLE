@@ -366,6 +366,8 @@ class ClothTransportEnv(GS_BaseEnv):
         
         self.init_formation_center_distance_buf[envs_idx] = self._get_rover_2_feature_distance(self.rover_mngr.get_rovers_formation_center(), mode='2d', env_idx=envs_idx)
 
+        self._temp_target_distance[envs_idx] = self._get_rover_2_feature_distance(self.target_pos, mode='2d',env_idx=envs_idx) 
+
         leader_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='3d')[:,self.env_cfg.entities.rovers.leader_id,:]
         self.init_angle_to_leader_buf[envs_idx] = self._get_angle_to_feature(leader_pos,env_idx=envs_idx)/torch.pi
         self.init_distance_to_leader_buf[envs_idx] = self._get_rover_2_feature_distance(leader_pos, mode='2d', env_idx=envs_idx)
@@ -1168,23 +1170,25 @@ class ClothTransportEnv(GS_BaseEnv):
         target_distance_idx = (self.reward_cfg.distances.goal < target_distance)
         target_reached_idx = (target_distance < self.reward_cfg.distances.goal)
 
-        if self.num_rl_agents == 1 and self.num_agents == 1:         
-            target_reached_envs_idx = torch.any(torch.any(target_reached_idx,dim=-1),dim=-1)
+        target_reached_envs_idx = torch.any(torch.any(target_reached_idx,dim=-1),dim=-1)
 
-        else:
-            target_distance_non_rl_agents = target_distance[:,self.non_rl_agent_id,:]
-            target_distance_rl_agents = target_distance[:,self.rl_agent_id,:] - self.init_distance_to_leader_buf[:,self.rl_agent_id,:] # we add the initial distance to the leader for the rl agents because we want to give them the reward of reaching the target when they reach the formation center, this is because in the formation control task, the target is the formation center
+        # if self.num_rl_agents == 1 and self.num_agents == 1:         
+        #     target_reached_envs_idx = torch.any(torch.any(target_reached_idx,dim=-1),dim=-1)
 
-            target_reached_non_rl_idx = (target_distance_non_rl_agents < self.reward_cfg.distances.goal) 
-            target_reached_non_rl_envs_idx = torch.any(torch.any(target_reached_non_rl_idx,dim=-1),dim=-1)
+        # else:
+        #     target_distance_non_rl_agents = target_distance[:,self.non_rl_agent_id,:]
+        #     target_distance_rl_agents = target_distance[:,self.rl_agent_id,:] - self.init_distance_to_leader_buf[:,self.rl_agent_id,:] # we add the initial distance to the leader for the rl agents because we want to give them the reward of reaching the target when they reach the formation center, this is because in the formation control task, the target is the formation center
 
-            target_reached_rl_idx = (target_distance_rl_agents < self.reward_cfg.distances.goal) 
-            target_reached_rl_envs_idx = torch.any(torch.any(target_reached_rl_idx,dim=-1),dim=-1) # TODO: change this for rl agents > 1, it should be torch.all
+        #     target_reached_non_rl_idx = (target_distance_non_rl_agents < self.reward_cfg.distances.goal) 
+        #     target_reached_non_rl_envs_idx = torch.any(torch.any(target_reached_non_rl_idx,dim=-1),dim=-1)
 
-            target_reached_envs_idx = (target_reached_non_rl_envs_idx & target_reached_rl_envs_idx)
+        #     target_reached_rl_idx = (target_distance_rl_agents < self.reward_cfg.distances.goal) 
+        #     target_reached_rl_envs_idx = torch.any(torch.any(target_reached_rl_idx,dim=-1),dim=-1) # TODO: change this for rl agents > 1, it should be torch.all
 
-            self.target_reached_rl_env_idx = target_reached_rl_envs_idx
-            self.target_reached_non_rl_envs_idx = target_reached_non_rl_envs_idx
+        #     target_reached_envs_idx = (target_reached_non_rl_envs_idx & target_reached_rl_envs_idx)
+
+        #     self.target_reached_rl_env_idx = target_reached_rl_envs_idx
+        #     self.target_reached_non_rl_envs_idx = target_reached_non_rl_envs_idx
            
 
         return target_distance, target_distance_idx, target_reached_idx, target_reached_envs_idx
@@ -1247,10 +1251,33 @@ class ClothTransportEnv(GS_BaseEnv):
 
         reward_in_target_distance = self.reward_cfg.weights.goal*diff_distance
 
-        if self.num_agents > 1 and self.num_rl_agents == 1 or self.rl_cfg.has_rl_leader:
-            is_rl_reached_target, is_non_rl_reached_target = self._agent_target_masks()
-            rl_not_reached_target = (is_non_rl_reached_target & ~is_rl_reached_target)
-            target_reward[rl_not_reached_target] -= self.reward_cfg.weights.non_rl_reach_goal
+        # if self.num_agents > 1 and self.num_rl_agents == 1 or self.rl_cfg.has_rl_leader:
+        #     is_rl_reached_target, is_non_rl_reached_target = self._agent_target_masks()
+        #     rl_not_reached_target = (is_non_rl_reached_target & ~is_rl_reached_target)
+        #     target_reward[rl_not_reached_target] -= self.reward_cfg.weights.non_rl_reach_goal
+
+        target_reward[~target_reached_idx[:,self.rl_agent_id,:]] = reward_in_target_distance[~target_reached_idx[:,self.rl_agent_id,:]]
+        target_reward[~target_reached_idx[:,self.rl_agent_id,:]] -= self.reward_cfg.weights.time_penalty
+        target_reward[target_reached_idx[:,self.rl_agent_id,:]] = self.reward_cfg.weights.reach_goal
+
+        self.previous_goal_distance  = target_distance.clone()
+
+        return target_reward    
+    
+    def _reward_target_leader(self): #reward for a single agent reaching the target
+        target_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
+
+        target_distance, _, target_reached_idx, _ = self._at_target()
+
+        target_reached_idx[:,self.rl_agent_id,:] =  target_reached_idx[:,self.env_cfg.entities.rovers.leader_id,:] 
+
+        diff_distance = self.previous_goal_distance[:,self.rl_agent_id,:] - target_distance[:,self.rl_agent_id,:] 
+
+        diff_distance_leader = torch.zeros_like(diff_distance)
+
+        diff_distance_leader[:,self.rl_agent_id,:] = diff_distance[:,self.env_cfg.entities.rovers.leader_id,:]
+
+        reward_in_target_distance = self.reward_cfg.weights.goal*diff_distance_leader
 
         target_reward[~target_reached_idx[:,self.rl_agent_id,:]] = reward_in_target_distance[~target_reached_idx[:,self.rl_agent_id,:]]
         target_reward[~target_reached_idx[:,self.rl_agent_id,:]] -= self.reward_cfg.weights.time_penalty
@@ -1321,7 +1348,7 @@ class ClothTransportEnv(GS_BaseEnv):
 
         # return neighbor_formation_reward  
 
-    def _reward_leader_follower(self):
+    def _reward_leader_angle(self):
         leader_follower_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
 
         leader_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')[:,self.env_cfg.entities.rovers.leader_id,:]
