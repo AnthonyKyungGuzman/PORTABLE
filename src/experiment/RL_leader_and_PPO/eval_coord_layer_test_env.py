@@ -7,7 +7,7 @@ from lib.constants import EVAL_STR, TRAINING_STR
 from lib.core_utils import update_ma_tracker, get_ma_tracker_avg, append_to_numpy, plot_numpy_file, initialize_system
 from lib.utils import get_agent_class 
 from params import params_config
-from experiment.RL_leader_and_PPO.coord_layer import CoordinationConfig, coordinate_multi_robot
+from experiment.RL_leader_and_PPO.coord_layer_test_env import CoordinationConfig, coordinate_multi_robot
 
 def init_rl_leader(params, logger, train_clock):
     args = SN()
@@ -46,13 +46,14 @@ def process_formation_states(params, leader_agent, agent, states, env):
 
     follower_states = states_3d[:, 1:, :].reshape(-1, n_states)  # Shape: [M*(N-1), L] (e.g., [9, 6])
 
-    positions = env.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
-    leader_pos = positions[0][0].unsqueeze(0)
-    rovers_distances = env.rover_mngr.get_rover_2_rover_distance(mode='2d')
-    leader_distance = rovers_distances[0][0][1:]
-    angle_2_leader = env._get_angle_to_feature(leader_pos)/torch.pi
-    follower_states[:,3] = leader_distance
-    follower_states[:,4] = angle_2_leader[0,1:].squeeze(-1)
+    # positions = env.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
+    # leader_pos = positions[0][0].unsqueeze(0)
+    # rovers_distances = env.rover_mngr.get_rover_2_rover_distance(mode='2d')
+    # leader_distance = rovers_distances[0][0][1:]
+    # angle_2_leader = env._get_angle_to_feature(leader_pos)/torch.pi
+    # follower_states[:,3] = leader_distance
+    # follower_states[:,4] = angle_2_leader[0,1:].squeeze(-1)
+
 
     # Process through separate networks
     leader_actions = leader_agent.act(leader_states, training=False)      # Expected: [M, A]
@@ -67,8 +68,7 @@ def process_formation_states(params, leader_agent, agent, states, env):
     # Place followers back in indices 1 to N-1
     # Reshape follower_actions to [M, N-1, A] to match the slice
     actions_3d[:, 1:, :] = follower_actions.view(n_envs, n_agents - 1, n_actions)
-    # actions_3d[:, 1:, 0] = 0
-    # actions_3d[:, 1:, 1] = 0
+    
 
 
     # 6. Final Flattening back to [M*N, A]
@@ -128,7 +128,7 @@ def default_eval_agent(agents,
             for episode in range(eval_clock.get(unit='max_episodes')):
                 eval_dones = [False]
                 eval_obs = eval_env.reset()
-                while  (eval_env._temp_target_distance[0] > params.rl_params.reward.distances.goal).any():#not any(eval_dones) and eval_clock.get('frame') < eval_clock.get('max_frame'):
+                while  (eval_env._temp_target_distance[0] > params.rl_params.reward.distances.goal).all():#not any(eval_dones) and eval_clock.get('frame') < eval_clock.get('max_frame'):
                     eval_clock.tick('t')
                     curr_distances = eval_env.rover_mngr.get_rover_2_rover_distance(mode='2d')
                     eval_actions_mean, coord_info = coordinate_multi_robot(eval_env, eval_obs, curr_distances, coord_mngr, coordinate)

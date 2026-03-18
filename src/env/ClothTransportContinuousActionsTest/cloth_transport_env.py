@@ -270,6 +270,8 @@ class ClothTransportEnv(GS_BaseEnv):
 
         leader_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='3d')[:,self.env_cfg.entities.rovers.leader_id,:]
         self.init_distance_to_leader_buf[envs_idx] = self._get_rover_2_feature_distance(leader_pos, mode='2d', env_idx=envs_idx)
+
+        self._temp_target_distance[envs_idx] = self._get_rover_2_feature_distance(self.target_pos, mode='2d',env_idx=envs_idx) 
         
 
       
@@ -459,16 +461,16 @@ class ClothTransportEnv(GS_BaseEnv):
             cyl_z = self.obs_mngr.cfg.cylinders.height / 2
 
             cyl_xy = torch.tensor([
-                    [2.5,  0.0 ],
+                    [2.0,  0.0 ],
                     [3.0,   -2 ],
                     [4,      2 ],
                     [5,      0 ],
-                    [6,     -2 ],
+                    [7,     -2 ],
                     [8,      1 ],
                     [10,     2 ],
                     [10,    -1 ],
                     [12,     1 ],
-                    [14,   0.0 ],
+                    [14,   0.5 ],
                     [15,    -2 ],
                     [16,     2 ],
                     # [16,     0 ],
