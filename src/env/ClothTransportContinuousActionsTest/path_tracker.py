@@ -45,6 +45,7 @@ class TrajectoryTracker:
             self.plots_folder = os.path.join(self.save_path, f"plots")
             os.makedirs(self.plots_folder, exist_ok=True)
             self.data_folder = os.path.join(self.save_path, f"data")
+            os.makedirs(self.data_folder, exist_ok=True)
 
         self.rover_history:    list[torch.Tensor] = []
         self.box_history:      list[torch.Tensor] = []

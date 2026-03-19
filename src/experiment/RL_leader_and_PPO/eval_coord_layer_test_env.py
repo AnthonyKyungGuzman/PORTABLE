@@ -7,7 +7,7 @@ from lib.constants import EVAL_STR, TRAINING_STR
 from lib.core_utils import update_ma_tracker, get_ma_tracker_avg, append_to_numpy, plot_numpy_file, initialize_system
 from lib.utils import get_agent_class 
 from params import params_config
-from experiment.RL_leader_and_PPO.coord_layer_test_env import CoordinationConfig, coordinate_multi_robot
+from experiment.RL_leader_and_PPO.coord_layer_train import CoordinationConfig, coordinate_multi_robot
 
 def init_rl_leader(params, logger, train_clock):
     args = SN()
@@ -29,7 +29,7 @@ def init_rl_leader(params, logger, train_clock):
     leader_agent = leader_agent_class(leader_params, logger, train_clock, 'eval')
     return leader_agent
 
-def process_formation_states(params, leader_agent, agent, states, env):
+def process_formation_states(params, leader_agent, agent, states):
     n_envs = params.rl_params.n_env_eval
     n_agents = params.rl_params.num_agents_eval
     n_states = params.rl_params.n_states
@@ -78,7 +78,7 @@ def process_formation_states(params, leader_agent, agent, states, env):
 
 
 def init_coord_layer(params, env, process_formation_states_func, leader_agent, follower_agent):
-    init_distances = env.rover_mngr.get_rover_2_rover_distance(mode='2d')[0] #get the first env distances only testing in one env
+    init_distances = env.rover_mngr.get_rover_2_rover_distance(mode='2d')
     n_agents = params.rl_params.num_agents_eval
     n_leaders = 1
     n_followers = n_agents - 1
@@ -96,6 +96,8 @@ def init_coord_layer(params, env, process_formation_states_func, leader_agent, f
     coord_mngr.set_leader_agent(leader_agent)
     coord_mngr.set_follower_agent(follower_agent)
     coord_mngr.set_params(params)
+    coord_mngr.set_num_agents(n_agents)
+    coord_mngr.set_num_envs(params.rl_params.n_env_eval)
     return coord_mngr
 
 @EXPERIMENT_EVAL_REGISTRY.register("RL_leader_PPOEval_Coord_layer_TestEnv")
