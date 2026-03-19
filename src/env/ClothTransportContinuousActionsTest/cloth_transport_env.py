@@ -325,6 +325,9 @@ class ClothTransportEnv(GS_BaseEnv):
         
         self.was_collision_updated = False
 
+        self.collision_env_idx = collision_envs_idx
+        self.dones_env_idx = dones_envs_idx
+
         if self.mode == 'eval':
             self.path_tracker.record(
                 rover_positions= self.rover_mngr.get_rovers_pos(to_tensor=True)
@@ -335,6 +338,12 @@ class ClothTransportEnv(GS_BaseEnv):
         self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
         return envs_states.reshape(self.num_envs*self.num_rl_agents, self.num_states), reset_envs_idx
+    
+    def get_collision_idx(self):
+        return self.collision_env_idx
+    
+    def get_done_idx(self):
+        return self.dones_env_idx
     
     
     def _get_all_rovers_vel(self,actions):

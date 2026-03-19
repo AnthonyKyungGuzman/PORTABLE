@@ -190,6 +190,66 @@ class TrajectoryTracker:
                 textcoords='offset points', fontsize=7, color='#27ae60',
             )
 
+
+    @staticmethod
+    def _draw_formation(ax, traj: np.ndarray, every_n: int = 10,
+                        color: str = '#a29bfe', alpha: float = 0.3,
+                        linewidth: float = 0.8):
+        """
+        Draw the formation perimeter at every N steps using the hull vertex
+        ORDER established at t=0. Each edge always connects the same pair of
+        rovers, so swaps or position changes are immediately visible as
+        crossing or distorted edges.
+        traj: [T, R, 3]
+        """
+        from scipy.spatial import ConvexHull
+
+        T, R, _ = traj.shape
+
+        # ── 1. Fix the connection order from the initial formation ──────────
+        initial_positions = traj[0, :, :2]   # [R, 2]
+
+        if R < 3:
+            hull_rover_indices = list(range(R))
+        else:
+            try:
+                hull = ConvexHull(initial_positions)
+                hull_rover_indices = list(hull.vertices)  # rover indices in CCW order
+            except Exception:
+                hull_rover_indices = list(range(R))
+
+        # close the loop: last rover connects back to first
+        closed_indices = hull_rover_indices + [hull_rover_indices[0]]
+
+        # ── 2. Draw the SAME rover connections at every N steps ─────────────
+        for t in range(0, T, every_n):
+            positions = traj[t, :, :2]        # [R, 2] — all rovers at time t
+            pts = positions[closed_indices]    # reorder by fixed hull order
+
+            ax.plot(
+                pts[:, 0], pts[:, 1],
+                color=color, alpha=alpha, linewidth=linewidth, zorder=2,
+            )
+
+        # ── 3. Highlight the initial and final formations ────────────────────
+        for t, lw, a, ls in [
+            (0,   1.8, min(alpha * 3, 1.0), '--'),   # initial: dashed
+            (T-1, 1.8, min(alpha * 3, 1.0), '-' ),   # final:   solid
+        ]:
+            positions = traj[t, :, :2]
+            pts = positions[closed_indices]
+            ax.plot(
+                pts[:, 0], pts[:, 1],
+                color=color, alpha=a, linewidth=lw,
+                linestyle=ls, zorder=2,
+            )
+
+        # proxy artist for the legend
+        return ax.plot([], [], color=color, alpha=min(alpha * 2, 1.0),
+                       linewidth=1.2, label='Formation')[0]
+
+
+
     # ------------------------------------------------------------------
     # Plotting
     # ------------------------------------------------------------------
@@ -201,7 +261,9 @@ class TrajectoryTracker:
         filename:    str = 'plot',
         title:       Optional[str] = None,
         show_steps:  bool = False,
-        dpi:         Optional[int]= 300
+        dpi:         Optional[int]= 300,
+        show_formation:   bool = False,   # ← new
+        formation_every_n: int = 10,      # ← new
     ):
         fig, ax = plt.subplots(figsize=(10, 8))
         ax.set_aspect('equal')
@@ -239,7 +301,6 @@ class TrajectoryTracker:
         T     = traj.shape[0]
         steps = np.arange(T)
 
- 
         rover_cmaps = [
             ['#d63031', '#fdcb6e'],  # leader:     red   → yellow
             ['#0984e3', '#74b9ff'],  # follower 1: blue  → light blue
@@ -247,6 +308,15 @@ class TrajectoryTracker:
             ['#6c5ce7', '#a29bfe'],  # follower 3: purple → lavender
             ['#e17055', '#fab1a0'],  # follower 4: coral → peach
         ]
+
+        if show_formation and traj.shape[1] > 1:
+            formation_handle = self._draw_formation(
+                ax, traj,
+                every_n   = formation_every_n,
+                color     = '000000', #'#a29bfe',
+                alpha     = 1, #0.25,
+                linewidth = 2,
+            )
 
         for r in range(self.num_rovers):
             xs = traj[:, r, 0]
@@ -273,37 +343,6 @@ class TrajectoryTracker:
                     label=label if show_steps else None)
             ax.plot(xs[-1], ys[-1], '*', markersize=12, color=color, zorder=5)
 
-        # for r in range(self.num_rovers):
-        #     xs = traj[:, r, 0]
-        #     ys = traj[:, r, 1]
-        #     color = cmap(r % 10)
-        #     label = 'Leader' if r == 0 else f'Follower {r}'
-            
-        #     ax.plot(xs, ys, color=color, linewidth=1.5, label=f'Rover {r}', zorder=3)
-        #     # if show_steps:
-        #     #     ax.scatter(xs, ys, c=steps, cmap='Blues', s=8, zorder=4, alpha=0.6)
-        #     if show_steps:
-        #         # color each step segment by time using a per-rover colormap
-        #         rover_cmaps = ['Blues', 'Oranges', 'Greens', 'Purples',
-        #                        'Reds',  'YlOrBr',  'PuBu',   'RdPu']
-        #         step_cmap = plt.get_cmap(rover_cmaps[r % len(rover_cmaps)])
-        #         colors = [step_cmap(t / max(T - 1, 1)) for t in range(T)]
-        #         for t in range(T - 1):
-        #             ax.plot(xs[t:t+2], ys[t:t+2], color=colors[t], linewidth=2, zorder=3)
-        #         ax.scatter(xs, ys, c=np.arange(T), cmap=rover_cmaps[r % len(rover_cmaps)],
-        #                    s=18, zorder=4, alpha=0.8)
-        #         # # add a colorbar to show time progression
-        #         # sm = plt.cm.ScalarMappable(
-        #         #     cmap=step_cmap,
-        #         #     norm=plt.Normalize(vmin=0, vmax=T)
-        #         # )
-        #         # plt.colorbar(sm, ax=ax, label=f'{label} — step', pad=0.02 + r * 0.06)
-        #     else:
-        #         ax.plot(xs, ys, color=color, linewidth=1.5, label=label, zorder=3)
-        #     ax.plot(xs[0],  ys[0],  'o', markersize=8,  color=color, zorder=5)
-        #     ax.plot(xs[-1], ys[-1], '*', markersize=12, color=color, zorder=5)
-
-        # ax.legend(loc='upper left', fontsize=8)
         handles, labels = ax.get_legend_handles_labels()
         seen = {}
         for h, l in zip(handles, labels):
@@ -328,7 +367,9 @@ class TrajectoryTracker:
         show:      bool = True,
         filename:  str = 'plot',
         dpi:         Optional[int]= 300,
-        show_steps:  Optional[bool] = False
+        show_steps:  Optional[bool] = False,
+        show_formation:    bool = False,   # ← new
+        formation_every_n: int  = 10,      # ← new
     ):
         rows = (self.num_envs + cols - 1) // cols
         fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 4 * rows))
@@ -369,6 +410,14 @@ class TrajectoryTracker:
             #     ax.plot(xs, ys, color=color, linewidth=1.2)
             rover_cmaps = ['Blues', 'Oranges', 'Greens', 'Purples',
                            'Reds',  'YlOrBr',  'PuBu',   'RdPu']
+            if show_formation and traj.shape[1] > 1:
+                self._draw_formation(
+                    ax, traj,
+                    every_n   = formation_every_n,
+                    color     = '#a29bfe',
+                    alpha     = 0.2,
+                    linewidth = 0.6,
+                )
             for r in range(self.num_rovers):
                 color = cmap(r % 10)
                 xs, ys = traj[:, r, 0], traj[:, r, 1]

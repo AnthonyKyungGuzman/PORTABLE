@@ -138,14 +138,20 @@ def default_eval_agent(agents,
                     if dones:
                         break
 
+
+
                 eval_clock.tick('epi') 
+
+
 
                 eval_env.path_tracker.plot(
                                         env_idx = 0,
                                         filename = f"{eval_clock.get('instance')}_ckpt_{episode}_ep",
                                         show = False,
                                         title = f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
-                                        show_steps = True,
+                                        show_steps = False,
+                                        show_formation = True,
+                                        formation_every_n = 100
                                     )
                 
                 eval_env.path_tracker.save(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep", env_idx=0)
