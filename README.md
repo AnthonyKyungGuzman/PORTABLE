@@ -143,12 +143,11 @@ python main.py \
 
 To perform the training of the followers after training the leader several steps must be performed before running the command:
 
-1. Go to the following files:
-   - [text](src/experiment/RL_leader_and_PPO/eval_coord_layer_test_env_data.py) 
-   - [text](src/experiment/RL_leader_and_PPO/eval_coord_layer_test_env.py) 
-   - [text](src/experiment/RL_leader_and_PPO/eval_w_coord_layer.py) 
-   - [text](src/experiment/RL_leader_and_PPO/train_w_coord_layer.py)
-   This lines load the leader into the simulation.
+1. Go to the directory `src/experiment/RL_leader_and_PPO/` and in the following files:
+   - [eval_coord_layer_test_env_data.py](src/experiment/RL_leader_and_PPO/eval_coord_layer_test_env_data.py) 
+   - [eval_coord_layer_test_env.py](src/experiment/RL_leader_and_PPO/eval_coord_layer_test_env.py) 
+   - [eval_w_coord_layer.py](src/experiment/RL_leader_and_PPO/eval_w_coord_layer.py) 
+   - [train_w_coord_layer.py](src/experiment/RL_leader_and_PPO/train_w_coord_layer.py)
    Change the following parameter files that correspond to the leader and the leader directory: 
    ```bash
       args.genesis_params = "cloth_transport_genesis_params.yaml"
@@ -156,6 +155,7 @@ To perform the training of the followers after training the leader several steps
       args.checkpoint = 100
       args.weights_dir = "2026_03_06_114449-cloth_transport_rl_ppo_leader_rew_target_obs_smooth_nav"
    ```
+   This lines load the leader into the simulation.
 
 ```bash
 cd src/
