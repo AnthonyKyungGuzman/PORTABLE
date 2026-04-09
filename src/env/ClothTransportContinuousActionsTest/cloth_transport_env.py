@@ -467,85 +467,85 @@ class ClothTransportEnv(GS_BaseEnv):
             envs_idx (Tensor): Indices of environments requiring target resampling.
         """
 
-        MIN_DIST = 0.20      
-        MAX_TRIES = 200
+        # MIN_DIST = 0.20      
+        # MAX_TRIES = 200
 
-        n = len(envs_idx)
+        # n = len(envs_idx)
 
-        # ── Corridor bounds (derived from box geometry) ──────────────────────
-        box_half_len   = self.obs_mngr.box_mngr.cfg.length / 2   # 11.0
-        box_half_width = self.obs_mngr.box_mngr.cfg.width  / 2   # 1.0
-        box_cx = 10.0                                             # common x-centre
+        # # ── Corridor bounds (derived from box geometry) ──────────────────────
+        # box_half_len   = self.obs_mngr.box_mngr.cfg.length / 2   # 11.0
+        # box_half_width = self.obs_mngr.box_mngr.cfg.width  / 2   # 1.0
+        # box_cx = 10.0                                             # common x-centre
 
-        # Inner edges of the two boxes define the y corridor
-        # Box at y=+4 → inner edge at y = 4 - 1 = +3
-        # Box at y=-4 → inner edge at y = -4 + 1 = -3
-        x_min = box_cx - box_half_len + 0.5   #  -0.5  (small margin from ends)
-        x_max = box_cx + box_half_len - 0.5   #  20.5
-        y_min = -4.0 + box_half_width + MIN_DIST  # -3.8
-        y_max =  4.0 - box_half_width - MIN_DIST  # +3.8
+        # # Inner edges of the two boxes define the y corridor
+        # # Box at y=+4 → inner edge at y = 4 - 1 = +3
+        # # Box at y=-4 → inner edge at y = -4 + 1 = -3
+        # x_min = box_cx - box_half_len + 0.5   #  -0.5  (small margin from ends)
+        # x_max = box_cx + box_half_len - 0.5   #  20.5
+        # y_min = -4.0 + box_half_width + MIN_DIST  # -3.8
+        # y_max =  4.0 - box_half_width - MIN_DIST  # +3.8
 
-        goal_z = self.target_pos[0, 2]   # keep whatever z is already used
+        # goal_z = self.target_pos[0, 2]   # keep whatever z is already used
 
-        # ── Obstacle data (shared across envs – obstacles don't change) ───────
-        # Cylinders: [N_cyl, 2]  (x, y)
-        cyl_xy  = self.obs_mngr.cyl_mngr.positions[0, :, :2]   # [N_cyl, 2]
-        cyl_r   = self.obs_mngr.cyl_mngr.cfg.radius             # scalar
+        # # ── Obstacle data (shared across envs – obstacles don't change) ───────
+        # # Cylinders: [N_cyl, 2]  (x, y)
+        # cyl_xy  = self.obs_mngr.cyl_mngr.positions[0, :, :2]   # [N_cyl, 2]
+        # cyl_r   = self.obs_mngr.cyl_mngr.cfg.radius             # scalar
 
-        # Boxes: use box SDF (already vectorised in the manager)
-        box_xy  = self.obs_mngr.box_mngr.positions[0, :, :2]    # [N_box, 2]
-        box_he  = self.obs_mngr.box_mngr._half_extents_base      # [2]  (lx, ly)
+        # # Boxes: use box SDF (already vectorised in the manager)
+        # box_xy  = self.obs_mngr.box_mngr.positions[0, :, :2]    # [N_box, 2]
+        # box_he  = self.obs_mngr.box_mngr._half_extents_base      # [2]  (lx, ly)
 
-        # ── Sample until every environment has a valid goal ───────────────────
-        accepted = torch.zeros(n, dtype=torch.bool, device=gs.device)
-        result   = torch.zeros(n, 3, dtype=gs.tc_float, device=gs.device)
+        # # ── Sample until every environment has a valid goal ───────────────────
+        # accepted = torch.zeros(n, dtype=torch.bool, device=gs.device)
+        # result   = torch.zeros(n, 3, dtype=gs.tc_float, device=gs.device)
 
-        for _ in range(MAX_TRIES):
-            if accepted.all():
-                break
+        # for _ in range(MAX_TRIES):
+        #     if accepted.all():
+        #         break
 
-            pending = (~accepted).sum().item()
+        #     pending = (~accepted).sum().item()
 
-            # Random candidates in the corridor  [pending, 2]
-            cands = torch.zeros(pending, 2, device=gs.device, dtype=gs.tc_float)
-            cands[:, 0] = (torch.rand(pending, device=gs.device) * (x_max - x_min) + x_min)
-            cands[:, 1] = (torch.rand(pending, device=gs.device) * (y_max - y_min) + y_min)
+        #     # Random candidates in the corridor  [pending, 2]
+        #     cands = torch.zeros(pending, 2, device=gs.device, dtype=gs.tc_float)
+        #     cands[:, 0] = (torch.rand(pending, device=gs.device) * (x_max - x_min) + x_min)
+        #     cands[:, 1] = (torch.rand(pending, device=gs.device) * (y_max - y_min) + y_min)
 
-            # ── Distance to cylinders ─────────────────────────────────────────
-            # [pending, N_cyl]
-            diff_cyl  = cands.unsqueeze(1) - cyl_xy.unsqueeze(0)
-            dist_cyl  = torch.linalg.norm(diff_cyl, dim=-1) - cyl_r   # signed clearance
-            ok_cyl    = dist_cyl.min(dim=1).values >= MIN_DIST          # [pending]
+        #     # ── Distance to cylinders ─────────────────────────────────────────
+        #     # [pending, N_cyl]
+        #     diff_cyl  = cands.unsqueeze(1) - cyl_xy.unsqueeze(0)
+        #     dist_cyl  = torch.linalg.norm(diff_cyl, dim=-1) - cyl_r   # signed clearance
+        #     ok_cyl    = dist_cyl.min(dim=1).values >= MIN_DIST          # [pending]
 
-            # ── Distance to box surfaces (box SDF) ───────────────────────────
-            # [pending, N_box]
-            diff_box  = cands.unsqueeze(1) - box_xy.unsqueeze(0)        # [pending, N_box, 2]
-            clamped   = torch.clamp(diff_box, -box_he, box_he)
-            residual  = diff_box - clamped                               # zero inside box
-            dist_box  = torch.linalg.norm(residual, dim=-1)             # [pending, N_box]
-            ok_box    = dist_box.min(dim=1).values >= MIN_DIST           # [pending]
+        #     # ── Distance to box surfaces (box SDF) ───────────────────────────
+        #     # [pending, N_box]
+        #     diff_box  = cands.unsqueeze(1) - box_xy.unsqueeze(0)        # [pending, N_box, 2]
+        #     clamped   = torch.clamp(diff_box, -box_he, box_he)
+        #     residual  = diff_box - clamped                               # zero inside box
+        #     dist_box  = torch.linalg.norm(residual, dim=-1)             # [pending, N_box]
+        #     ok_box    = dist_box.min(dim=1).values >= MIN_DIST           # [pending]
 
-            ok = ok_cyl & ok_box   # [pending]
+        #     ok = ok_cyl & ok_box   # [pending]
 
-            # Write accepted candidates back into the result buffer
-            pending_indices = (~accepted).nonzero(as_tuple=True)[0]
-            newly_accepted  = pending_indices[ok]
-            result[newly_accepted, :2] = cands[ok]
-            result[newly_accepted,  2] = goal_z
-            accepted[newly_accepted]   = True
+        #     # Write accepted candidates back into the result buffer
+        #     pending_indices = (~accepted).nonzero(as_tuple=True)[0]
+        #     newly_accepted  = pending_indices[ok]
+        #     result[newly_accepted, :2] = cands[ok]
+        #     result[newly_accepted,  2] = goal_z
+        #     accepted[newly_accepted]   = True
 
-        # Fallback: any still-pending env gets the corridor centre
-        if not accepted.all():
-            fallback = ~accepted
-            result[fallback, 0] = (x_min + x_max) / 2
-            result[fallback, 1] = 0.0
-            result[fallback, 2] = goal_z
+        # # Fallback: any still-pending env gets the corridor centre
+        # if not accepted.all():
+        #     fallback = ~accepted
+        #     result[fallback, 0] = (x_min + x_max) / 2
+        #     result[fallback, 1] = 0.0
+        #     result[fallback, 2] = goal_z
 
-        self.target_pos[envs_idx] = result
+        # self.target_pos[envs_idx] = result
 
 
         # used to test the global genearlization of the policy 
-        #self.target_pos[envs_idx] = torch.tensor((20,0,1), device=gs.device, dtype=gs.tc_float)
+        self.target_pos[envs_idx] = torch.tensor((20,0,1), device=gs.device, dtype=gs.tc_float)
 
 
     def _update_target_position(self):

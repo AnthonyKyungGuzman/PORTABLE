@@ -1,144 +1,3 @@
-<!-- # PORTABLE
-Navigation and Transport of Deformable Objects Through Reinforcement Learning
-
-# Dependencies
-    genesis-world>=0.4.0
-    matplotlib>=3.10.7
-    numpy>=2.3.5
-    rsl-rl-lib==2.2.4
-    seaborn>=0.13.2
-    tensorboard>=2.20.0
-    torch>=2.9.1
-    tqdm>=4.67.1
-    wandb>=0.23.0
-
-We provide a .toml file which contains the dependencies and can be used using UV package manager.
-To use it you must have UV package manager installed (https://docs.astral.sh/uv/getting-started/installation/)
-And run:
-```bash
-uv sync
-```
-
-# 📁 Folder structure
-```bash
-|-- README.md
-|-- pyproject.toml         #UV library manager showing dependencies
-|-- src/          
-   |-- configs/
-      |-- genesis_params.yaml     # Genesis simulator parameters
-      |-- rl_params.yaml          # RL parameters
-   |-- env/                       # Environment folder to add and create new environments
-      |-- ClothTransport
-      |-- gs_base_env.py          # Base class for genesis environment 
-      |-- gs_utils.py             # Utils to initialize genesis simulator
-   |-- experiment/                # Experiment folder to do custom scripts
-      |-- Default/                 
-   |-- lib/                       
-      |-- constants.py            
-      |-- core_utils.py
-      |-- inspect_registry.py.    
-      |-- registry.py
-      |-- trackers.py
-      |-- utils.py
-   |-- logs/                      # Logs folder to store outputs, weights and parameters
-   |-- RL/                        # RL folder to add any custom or any other RL algorithm
-      |-- PI_PH_MARL/
-      |-- SAC/
-   |-- tests/
-   |-- main.py
-   |-- params.py
-   |-- eval.py
-   |-- train.py
-```
-
-# Run and train agents in environment
-
-```bash
-cd src/
-python main.py --exp_name cloth_transport_rl_ppo_single_agent_rew_target_smooth_nav --genesis_log_level WARNING --genesis_vis false --genesis_params cloth_transport_genesis_params.yaml --rl_params cloth_transport_rl_ppo_continuous_params.yaml --use_wandb true
-```
-
-# Test and evaluate agents
-```bash
-cd src/
-python main.py --exp_name cloth_transport_rl_ppo_single_agent --genesis_log_level WARNING --genesis_vis true --genesis_params cloth_transport_genesis_params.yaml --rl_params cloth_transport_rl_ppo_continuous_params.yaml --use_wandb false --eval --checkpoint 5000 --weights_dir cloth_transport_rl_ppo_single_agent-2026_02_14_211333
-```
-
-# Registry
-The entire simulation framework is designed to register any experiment, environment, reinforcement learning algorithm with different parameters.
-
-## Folder Registration
-To register an experiment, environment or RL algorithm, go to the corresponding folder and create a folder with the name.
-In the python file created inside of the folder import one of the following:
-
-```bash
-from lib.registry import AGENT_REGISTRY, ENVS_REGISTRY, EXPERIMENT_EVAL_REGISTRY, EXPERIMENT_TRAIN_REGISTRY
-```
-
-- AGENT_REGISTRY -> Registry for RL algorithms
-- ENVS_REGISTRY  -> Registry for genesis environments
-- EXPERIMENT_EVAL_REGISTRY -> Registry for evaluation of RL algorithms
-- EXPERIMENT_TRAIN_REGISTRY -> Registry for training RL algorithms
-
-Once the import is performed add the following decorator to the main function of the experiment, or the class you will register. An example is provided below:
-
-```bash
-from lib.registry import AGENT_REGISTRY
-
-@AGENT_REGISTRY.register("SAC")
-class SAC():
-```
-
-## Registry Inspection
-Given that it is hard to keep track of how many RL algorithms, environments and experiments are in the structure. We have provided an easier way to see what has been added by running the following command:
-
-```bash
-cd src/
-python -m lib.inspect_registry
-```
-An output similar to the one below should appear:
-
-```bash
-============================================================
-                    STATIC SYSTEM AUDIT                     
-============================================================
-
-▶ AGENTS (1 detected):
-  ID                        | TYPE         | DESCRIPTION
-  -------------------------------------------------------
-  PPO                       | Class        | This implementation borrows co..
-
-▶ ENVIRONMENTS (2 detected):
-  ID                        | TYPE         | DESCRIPTION
-  -------------------------------------------------------
-  ClothTransportContinuousActionsEnv | Class        | Without documentation
-  ClothTransportContinuousActionsEnvTest | Class        | Without documentation
-
-▶ EXPERIMENT_EVALUATION (5 detected):
-  ID                        | TYPE         | DESCRIPTION
-  -------------------------------------------------------
-  Ctrl_PPOEval              | Function     | Without documentation
-  DefaultEval               | Function     | Without documentation
-  RL_leader_PPOEval_Coord_layer_TestEnv | Function     | Without documentation
-  RL_leader_PPOEval_Coord_layer_TestEnv_DataCollection | Function     | Without documentation
-  RL_leader_PPOEval_w_Coord_layer | Function     | Without documentation
-
-▶ EXPERIMENT_TRAINING (3 detected):
-  ID                        | TYPE         | DESCRIPTION
-  -------------------------------------------------------
-  Ctrl_PPOTrain             | Function     | Without documentation
-  DefaultTrain              | Function     | Without documentation
-  RL_leader_PPOTrain_w_CoordLayer | Function     | Without documentation
-
-============================================================
-                 STATE: READY FOR EXECUTION                 
-============================================================
-```
-
-
- -->
-
-
 # PORTABLE
 
 > Navigation and Trans**port** of Deform**able** Objects Through Reinforcement Learning
@@ -211,16 +70,29 @@ uv sync
 ├── pyproject.toml              # UV dependency manager
 └── src/
     ├── configs/
-    │   ├── genesis_params.yaml     # Genesis simulator parameters
-    │   └── rl_params.yaml          # RL training parameters
+    │   ├── cloth_transport_genesis_params_follower_eval_diamond.yaml 
+    │   ├── cloth_transport_genesis_params_follower_eval_square.yaml 
+    │   ├── cloth_transport_genesis_params_follower_train.yaml 
+    │   ├── cloth_transport_genesis_params_leader.yaml 
+    │   ├── cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml 
+    │   ├── cloth_transport_rl_ppo_continuous_params_eval_square.yaml 
+    │   ├── cloth_transport_rl_ppo_continuous_params_follower_train.yaml 
+    │   ├── cloth_transport_rl_ppo_continuous_params_leader.yaml
+    │   └── default/
+    │          ├── genesis_params.yaml     # Genesis simulator parameters
+    │          └── rl_params.yaml          # RL training parameters
     │
-    ├── env/                        # Environment definitions
-    │   ├── ClothTransport/
-    │   ├── gs_base_env.py          # Base class for Genesis environments
-    │   └── gs_utils.py             # Genesis simulator init utilities
+    ├── env/                                            # Environment definitions
+    │   ├── ClothTransportContinuousActions/
+    |   ├── ClothTransportContinuousActionsTest/
+    |   ├── ClothTransportContinuousActionsTestDiamond/
+    │   ├── gs_base_env.py                              # Base class for Genesis environments
+    │   └── gs_utils.py                                 # Genesis simulator init utilities
     │
     ├── experiment/                 # Custom experiment scripts
-    │   └── Default/
+    │   ├── Default/
+    │   ├── Ctrl_&_PPO/             # Leader Training
+    │   └── RL_leader_and_PPO/      # Followers training
     │
     ├── lib/
     │   ├── constants.py
@@ -230,11 +102,12 @@ uv sync
     │   ├── trackers.py
     │   └── utils.py
     │
-    ├── logs/                       # Outputs, weights, and run parameters
+    ├── logs/                          # Outputs, weights, and run parameters
+    │     ├── 2026_03_06_114449-cloth_transport_rl_ppo_leader_rew_target_obs_smooth_nav                     # Leader weights
+    │     └── 2026_03_18_202858-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs     # Follower weights 
     │
     ├── RL/                         # RL algorithm implementations
-    │   ├── PI_PH_MARL/
-    │   └── SAC/
+    │   └── PPO/
     │
     ├── tests/
     ├── main.py
@@ -247,7 +120,12 @@ uv sync
 
 ## Training
 
-Run training from the `src/` directory:
+The formation is trained in two steps, first the leader and then the followers.
+
+Run training from the `src/` directory. 
+Leader and Follower agents are trained using distinct, role-specific configuration files.
+
+### Leader Training
 
 ```bash
 cd src/
@@ -256,8 +134,38 @@ python main.py \
   --exp_name cloth_transport_rl_ppo_single_agent_rew_target_smooth_nav \
   --genesis_log_level WARNING \
   --genesis_vis false \
-  --genesis_params cloth_transport_genesis_params.yaml \
-  --rl_params cloth_transport_rl_ppo_continuous_params.yaml \
+  --genesis_params cloth_transport_genesis_params_leader.yaml \
+  --rl_params cloth_transport_rl_ppo_continuous_params_leader.yaml \
+  --use_wandb true
+```
+
+### Followers Training
+
+To perform the training of the followers after training the leader several steps must be performed before running the command:
+
+1. Go to the following files:
+   - [text](src/experiment/RL_leader_and_PPO/eval_coord_layer_test_env_data.py) 
+   - [text](src/experiment/RL_leader_and_PPO/eval_coord_layer_test_env.py) 
+   - [text](src/experiment/RL_leader_and_PPO/eval_w_coord_layer.py) 
+   - [text](src/experiment/RL_leader_and_PPO/train_w_coord_layer.py)
+   This lines load the leader into the simulation.
+   Change the following parameter files that correspond to the leader and the leader directory: 
+   ```bash
+      args.genesis_params = "cloth_transport_genesis_params.yaml"
+      args.rl_params = "cloth_transport_rl_ppo_continuous_params.yaml"
+      args.checkpoint = 100
+      args.weights_dir = "2026_03_06_114449-cloth_transport_rl_ppo_leader_rew_target_obs_smooth_nav"
+   ```
+
+```bash
+cd src/
+
+python main.py \
+  --exp_name cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs \ 
+  --genesis_log_level WARNING \
+  --genesis_vis false \
+  --genesis_params cloth_transport_genesis_params_follower_train.yaml \
+  --rl_params cloth_transport_rl_ppo_continuous_params_follower_train.yaml \
   --use_wandb true
 ```
 
@@ -279,22 +187,53 @@ python main.py \
 
 ## Evaluation
 
-Load a checkpoint and run evaluation with visualization enabled:
+To perform the evaluation using the weights shared is simple, just run the corresponding formation file: 
+
 
 ```bash
 cd src/
 
 python main.py \
-  --exp_name cloth_transport_rl_ppo_single_agent \
   --genesis_log_level WARNING \
   --genesis_vis true \
   --genesis_params cloth_transport_genesis_params.yaml \
   --rl_params cloth_transport_rl_ppo_continuous_params.yaml \
   --use_wandb false \
   --eval \
-  --checkpoint 5000 \
-  --weights_dir cloth_transport_rl_ppo_single_agent-2026_02_14_211333
+  --checkpoint 100 \
+  --weights_dir 2026_03_18_202858-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs
 ```
+
+
+If you want to evaluate the formation after you trained the leader and follower by yourself, severals steps must be performed.
+You must copy the following configs from the configs folder and paste them in the directory of the follower in the configs/eval folder:
+[text](src/configs/cloth_transport_genesis_params_follower_eval_diamond.yaml)
+[text](src/configs/cloth_transport_genesis_params_follower_eval_square.yaml) 
+[text](src/configs/cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml) 
+[text](src/configs/cloth_transport_rl_ppo_continuous_params_eval_square.yaml)
+
+To execute the desired formation just replace the name of the file in the parameters for the one of your choosing and add the directory of the followers:
+- --genesis_params
+- --rl_params
+
+And run 
+
+
+```bash
+cd src/
+
+python main.py \
+  --genesis_log_level WARNING \
+  --genesis_vis true \
+  --genesis_params [desired formation file for genesis] \
+  --rl_params [desired formation file for rl params] \
+  --use_wandb false \
+  --eval \
+  --checkpoint 100 \
+  --weights_dir [directory of the follower weights]
+```
+
+
 
 <details>
 <summary>All evaluation arguments</summary>
