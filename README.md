@@ -12,7 +12,7 @@
 </div> -->
 
 <div align="center">
-  <img src="figures/diamond_formation.png" width="70%" alt="Leader-Follower diamond formation" />
+  <img src="figures/diamond_formation.png"  alt="Leader-Follower diamond formation" />
 </div>
 
 
@@ -137,7 +137,7 @@ uv sync
 ## Training
 
 <div align="center">
-  <img src="figures/leader_follower_training_scheme.png" width="50%" alt="Leader-Follower Training Scheme" />
+  <img src="figures/leader_follower_training_scheme.png"  alt="Leader-Follower Training Scheme" />
 </div>
 
 
