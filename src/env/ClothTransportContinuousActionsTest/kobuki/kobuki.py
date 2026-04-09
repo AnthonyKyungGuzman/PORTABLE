@@ -106,9 +106,9 @@ class Kobuki(KobukiBase):
 
 class KobukiController(KobukiBase):
     """
-    Gestor de Control Vectorizado para una flota de robots Kobuki.
-    Implementa seguimiento de trayectoria, formación rotacional y 
-    evasión de obstáculos en un solo paso de cómputo.
+    Vectorized Control Manager for a fleet of Kobuki robots.
+    Implements trajectory tracking, rotational formation, and
+    obstacle avoidance in a single computation step.
     """
     def __init__(self, num_env, num_robots, offsets, params):
         self.num_env = num_env
@@ -177,17 +177,17 @@ class KobukiController(KobukiBase):
 
             unit_rep = diff / (dist + 1e-6)
 
-            # 2. Creamos el vector tangencial (rotación de 90 grados)
-            # Si unit_rep es [dx, dy], el tangencial es [-dy, dx]
+            # Create tangential component (90-degree rotation of the repulsion direction)
+            # If unit_rep is [dx, dy], the tangential is [-dy, dx]
             v_tangential = torch.stack([-unit_rep[..., 1], unit_rep[..., 0]], dim=-1)
 
-            # 3. Definimos una ganancia tangencial (k_tan)
-            k_tan = 0.5 * self.k_p_obs # Ajusta según la agresividad del giro deseada
+            # Define a tangential gain (k_tan)
+            k_tan = 0.5 * self.k_p_obs # Adjust according to the desired aggressiveness of the lateral deviation
 
-            # 4. Sumamos ambas fuerzas: Repulsión pura + Desvío lateral
+            # Sum both forces: Repulsion + Lateral Deviation
             v_rep_total = (mask * rep_scale * unit_rep) + (mask * rep_scale * k_tan * v_tangential)
 
-            v_rep = torch.sum(v_rep_total, dim=2) # Sumar sobre todos los obstáculos (M)
+            v_rep = torch.sum(v_rep_total, dim=2) # Sum over all obstacles (M)
         
         # Fuse attraction and repulsive behaviors and convert to unicicle
         v_total = v_attr + v_rep
@@ -205,3 +205,4 @@ class KobukiController(KobukiBase):
         w_out = torch.clip(v_angular, -self.limit_w, self.limit_w)
 
         return torch.stack([v_out, w_out], dim=-1) 
+
