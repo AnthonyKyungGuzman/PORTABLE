@@ -127,8 +127,6 @@ def default_eval_agent(agents,
                     eval_clock.tick('t')
                     curr_distances = eval_env.rover_mngr.get_rover_2_rover_distance(mode='2d')
                     eval_actions_mean, coord_info = coordinate_multi_robot(eval_env, eval_obs,curr_distances, coord_mngr,coordinate)
-                    # eval_actions_mean = process_formation_states(params, leader_agent, agent, eval_obs)
-                    # eval_actions_mean = agent.act(eval_obs,training=False) #returns the mean of the distribution
                     eval_obs, eval_rews, eval_dones, eval_info = eval_env.step(eval_actions_mean)
                     eval_cum_rew += (params.rl_params.reward_scaling * torch.sum(eval_rews, dim=0)).item() #If using more than 1 rl agent sum across agents to get the episode return
                     cum_rew[episode] = eval_cum_rew

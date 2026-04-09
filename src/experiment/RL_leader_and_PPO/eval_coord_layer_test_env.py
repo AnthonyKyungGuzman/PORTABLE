@@ -46,15 +46,6 @@ def process_formation_states(params, leader_agent, agent, states):
 
     follower_states = states_3d[:, 1:, :].reshape(-1, n_states)  # Shape: [M*(N-1), L] (e.g., [9, 6])
 
-    # positions = env.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
-    # leader_pos = positions[0][0].unsqueeze(0)
-    # rovers_distances = env.rover_mngr.get_rover_2_rover_distance(mode='2d')
-    # leader_distance = rovers_distances[0][0][1:]
-    # angle_2_leader = env._get_angle_to_feature(leader_pos)/torch.pi
-    # follower_states[:,3] = leader_distance
-    # follower_states[:,4] = angle_2_leader[0,1:].squeeze(-1)
-
-
     # Process through separate networks
     leader_actions = leader_agent.act(leader_states, training=False)      # Expected: [M, A]
     follower_actions = agent.act(follower_states, training=False) # Expected: [M*(N-1), A]
@@ -69,8 +60,6 @@ def process_formation_states(params, leader_agent, agent, states):
     # Reshape follower_actions to [M, N-1, A] to match the slice
     actions_3d[:, 1:, :] = follower_actions.view(n_envs, n_agents - 1, n_actions)
     
-
-
     # 6. Final Flattening back to [M*N, A]
     actions = actions_3d.view(n_envs * n_agents, n_actions)
 
@@ -157,12 +146,6 @@ def default_eval_agent(agents,
                 eval_env.path_tracker.save(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep", env_idx=0)
                 
 
-                # eval_env.trajectory_recorder.plot_trajectories(figure_title=f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
-                #                                                 show_plot=False,
-                #                                                 file_name=f"{eval_clock.get('instance')}_ckpt_{episode}_ep")
-    
-                # eval_env.trajectory_recorder.save_data(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep")
-        
 
 
 

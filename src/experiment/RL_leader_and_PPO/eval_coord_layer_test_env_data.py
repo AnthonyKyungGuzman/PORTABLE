@@ -48,15 +48,6 @@ def process_formation_states(params, leader_agent, agent, states):
 
     follower_states = states_3d[:, 1:, :].reshape(-1, n_states)  # Shape: [M*(N-1), L] (e.g., [9, 6])
 
-    # positions = env.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
-    # leader_pos = positions[0][0].unsqueeze(0)
-    # rovers_distances = env.rover_mngr.get_rover_2_rover_distance(mode='2d')
-    # leader_distance = rovers_distances[0][0][1:]
-    # angle_2_leader = env._get_angle_to_feature(leader_pos)/torch.pi
-    # follower_states[:,3] = leader_distance
-    # follower_states[:,4] = angle_2_leader[0,1:].squeeze(-1)
-
-
     # Process through separate networks
     leader_actions = leader_agent.act(leader_states, training=False)      # Expected: [M, A]
     follower_actions = agent.act(follower_states, training=False) # Expected: [M*(N-1), A]
@@ -71,8 +62,6 @@ def process_formation_states(params, leader_agent, agent, states):
     # Reshape follower_actions to [M, N-1, A] to match the slice
     actions_3d[:, 1:, :] = follower_actions.view(n_envs, n_agents - 1, n_actions)
     
-
-
     # 6. Final Flattening back to [M*N, A]
     actions = actions_3d.view(n_envs * n_agents, n_actions)
 
@@ -132,8 +121,6 @@ def default_eval_agent(agents,
 
         buffer = EpisodeBuffer(target_n=N_ENVS)
 
-        # trackers = [EpisodeTracker(env_idx=e) for e in range(N_ENVS)]
-
         eval_obs = eval_env.reset()
 
         n_envs_count = torch.zeros(1, device=params.device, dtype=torch.int64)
@@ -174,52 +161,6 @@ def default_eval_agent(agents,
             buffer.save(params.paths.evaluation_metrics+f"/{N_ENVS}_experiment_w_5_followers_dim_x_3_y_2-5_triangle.pt")
 
 
-
-
-                # eval_env.path_tracker.plot(
-                #                         env_idx = 0,
-                #                         filename = f"{eval_clock.get('instance')}_ckpt_{episode}_ep",
-                #                         show = False,
-                #                         title = f"Tracer Trajectory Eval: {eval_clock.get('instance')} EP: {eval_clock.get('epi')}",
-                #                         show_steps = False,
-                #                         show_formation = True,
-                #                         formation_every_n = 100
-                #                     )
-                
-                # eval_env.path_tracker.save(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep", env_idx=0)
-
-
-
-
-            #     with torch.no_grad():
-            # while not buffer.is_full():          
-            #     while  n_envs_count < N_ENVS:
-            #         eval_clock.tick('t')
-            #         curr_distances = eval_env.rover_mngr.get_rover_2_rover_distance(mode='2d')
-            #         eval_actions_mean, coord_info = coordinate_multi_robot(eval_env, eval_obs, curr_distances, coord_mngr, coordinate)
-            #         eval_obs, reset_idx  = eval_env.step(eval_actions_mean)
-
-            #         dones_idx = eval_env.get_done_idx()
-            #         collision_flags = eval_env.get_collision_idx()
-
-            #         n_envs_increase = dones_idx.sum() + collision_flags.sum()
-
-            #         n_envs_count += n_envs_increase
-
-            #         for e in range(N_ENVS):
-            #             # mark collision BEFORE recording so the colliding step is excluded
-            #             if collision_flags[e]:
-            #                 trackers[e].mark_collision()
-            #             trackers[e].record(coord_info)
-
-            #         pbar.update(n_envs_increase.item())
-
-            #     for e in range(N_ENVS):
-            #         if buffer.is_full():
-            #             break
-            #         buffer.commit(trackers[e])
-                
-            #     buffer.save(params.paths.evaluation_metrics+f"/{N_ENVS}_experiment.pt")
                 
 
 

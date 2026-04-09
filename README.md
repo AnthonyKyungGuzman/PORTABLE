@@ -1,5 +1,5 @@
 # PORTABLE
-avigation and Transport of Deformable Objects Through Reinforcement Learning
+Navigation and Transport of Deformable Objects Through Reinforcement Learning
 
 
 # 📁 Folder structure
@@ -86,25 +86,32 @@ An output similar to the one below should appear:
                     STATIC SYSTEM AUDIT                     
 ============================================================
 
-▶ AGENTS (2 detected):
+▶ AGENTS (1 detected):
   ID                        | TYPE         | DESCRIPTION
   -------------------------------------------------------
-  PPO                       | Class        | Without documentation
+  PPO                       | Class        | This implementation borrows co..
 
-▶ ENVIRONMENTS (1 detected):
+▶ ENVIRONMENTS (2 detected):
   ID                        | TYPE         | DESCRIPTION
   -------------------------------------------------------
-  TestEnv                   | Class        | Without documentation
+  ClothTransportContinuousActionsEnv | Class        | Without documentation
+  ClothTransportContinuousActionsEnvTest | Class        | Without documentation
 
-▶ EXPERIMENT_EVALUATION (1 detected):
+▶ EXPERIMENT_EVALUATION (5 detected):
   ID                        | TYPE         | DESCRIPTION
   -------------------------------------------------------
+  Ctrl_PPOEval              | Function     | Without documentation
   DefaultEval               | Function     | Without documentation
+  RL_leader_PPOEval_Coord_layer_TestEnv | Function     | Without documentation
+  RL_leader_PPOEval_Coord_layer_TestEnv_DataCollection | Function     | Without documentation
+  RL_leader_PPOEval_w_Coord_layer | Function     | Without documentation
 
-▶ EXPERIMENT_TRAINING (1 detected):
+▶ EXPERIMENT_TRAINING (3 detected):
   ID                        | TYPE         | DESCRIPTION
   -------------------------------------------------------
+  Ctrl_PPOTrain             | Function     | Without documentation
   DefaultTrain              | Function     | Without documentation
+  RL_leader_PPOTrain_w_CoordLayer | Function     | Without documentation
 
 ============================================================
                  STATE: READY FOR EXECUTION                 

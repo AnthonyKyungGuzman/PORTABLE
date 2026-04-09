@@ -91,7 +91,7 @@ def get_follower_tuple(params, next_states, rewards, dones, extras):
     extras_copy = copy.deepcopy(extras)
     extras_copy.times_out = extras_copy.times_out.view(n_envs, n_agents)[:, 1:].reshape(-1)
     follower_tuple.extras = extras_copy  # Assuming extras are the same for all agents, otherwise reshape as needed
-    return follower_tuple #TODO: check extras 
+    return follower_tuple  
 
 
 
@@ -139,14 +139,6 @@ def default_train_agent(agent,
                         logger,
                         wandb_session = None):
     
-    # counter = 0
-    # train_env.reset()
-    # while True:
-    #     finished = train_env.step_non_rl()
-    #     if finished.any():
-    #         counter +=1
-    #     if counter > 100:
-    #         break
 
     leader_agent = init_rl_leader(params, logger, train_clock)
    
@@ -177,11 +169,6 @@ def default_train_agent(agent,
                 curr_distances = train_env.rover_mngr.get_rover_2_rover_distance(mode='2d')
                 actions, coord_info = coordinate_multi_robot(train_env, states, curr_distances, coord_mngr, coordinate)
 
-                # actions = process_formation_states(params, leader_agent, agent, states)
-                # Sample actions
-                # actions = agent.act(states)
-                # actions = torch.zeros_like(actions) #TODO remove, just for testing
-                # actions[0,0] = 0 #TODO remove, just for testing
                 # Step the environment
                 next_states, rewards, dones, extras = train_env.step(actions)
                 follower_tuple = get_follower_tuple(params, next_states, rewards, dones, extras)

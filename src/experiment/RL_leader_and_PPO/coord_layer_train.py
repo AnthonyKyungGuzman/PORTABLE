@@ -247,28 +247,7 @@ def apply_formation_rule(
     follwer_mask = (config.robot_types == 1)          # (n_agents,)
     follower_loc  = follwer_mask.nonzero(as_tuple=True)[0]   # local agent index
 
-    # follower_flat = torch.tensor(
-    #     [_env_agent_to_flat(e, follower_loc, n_agents) for e in range(n_envs)],
-    #     dtype=torch.long,
-    # )
-
-
-    # actions_out[follower_loc, IDX_LINEAR_VEL]  = torch.clamp(
-    #     actions_out[follower_loc, IDX_LINEAR_VEL], max=0.25
-    # )
-
-    # actions_out[follower_loc, IDX_ANGULAR_VEL] = torch.clamp(
-    #     actions_out[follower_loc, IDX_ANGULAR_VEL], min=-0.25, max=0.25
-    # )
-
-    # ── baseline leader clamps (all envs) ────────────────────────────────────
-    # actions_out[leader_flat, IDX_LINEAR_VEL]  = torch.clamp(
-    #     actions_out[leader_flat, IDX_LINEAR_VEL], max=config.reduced_linear_vel
-    # )
-    # actions_out[leader_flat, IDX_ANGULAR_VEL] = torch.clamp(
-    #     actions_out[leader_flat, IDX_ANGULAR_VEL], min=-0.25, max=0.25
-    # )
-
+   
     # ── check formation per env ───────────────────────────────────────────────
     # current_distances[:, leader_loc, :]  shape: (n_envs, n_agents)
     # initial_distances[leader_loc, :]     shape: (n_agents,)  — broadcast over envs

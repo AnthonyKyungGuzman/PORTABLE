@@ -26,15 +26,6 @@ def default_train_agent(agent,
                         params,
                         logger,
                         wandb_session = None):
-    
-    # counter = 0
-    # train_env.reset()
-    # while True:
-    #     finished = train_env.step_non_rl()
-    #     if finished.any():
-    #         counter +=1
-    #     if counter > 100:
-    #         break
    
     if wandb_session:
         for i, net in enumerate(agent.get_nets()):
@@ -59,8 +50,7 @@ def default_train_agent(agent,
             for _ in range(params.rl_params.max_steps_per_episode):
                 # Sample actions
                 actions = agent.act(states)
-                # actions = torch.zeros_like(actions) #TODO remove, just for testing
-                # actions[0,0] = 0 #TODO remove, just for testing
+
                 # Step the environment
                 next_states, rewards, dones, extras = train_env.step(actions)
                 # Process the step
@@ -79,8 +69,6 @@ def default_train_agent(agent,
             # Compute returns
             agent.compute_returns(states)
         
-        train_env.curriculum_learning_update()
-
         # Update policy
         agent.update()
 
@@ -128,9 +116,7 @@ def default_train_agent(agent,
             agent.save() # Saves only the weights           
            
         if train_clock.get('frame') % params.rl_params.evaluation_interval == 0:
-            eval_agent(agent, eval_func, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session,TRAINING_STR)
-            eval_env.curriculum_learning_update()
-            
+            eval_agent(agent, eval_func, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session,TRAINING_STR)            
     
     agent.save()
     eval_agent(agent, eval_func, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session,TRAINING_STR)
