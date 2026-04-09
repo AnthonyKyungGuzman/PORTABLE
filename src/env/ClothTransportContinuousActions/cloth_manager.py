@@ -24,7 +24,7 @@ class ClothManager():
         self.closest_particle_idx = []
         
         if display:
-            self.cloth_entity = scene.add_entity(   material=gs.materials.PBD.Cloth(rho=1),
+            self.cloth_entity = scene.add_entity(   material=gs.materials.PBD.Cloth(),
                                                    
                                                 
                                                         morph=gs.morphs.Mesh(

@@ -46,7 +46,6 @@ class ClothTransportEnv(GS_BaseEnv):
                 enable_collision=True,
                 enable_self_collision=False,
                 enable_joint_limit=True,
-                # use_gjk_collision=True
 
             ),
             show_viewer= self.env_cfg.show_viewer,
@@ -59,12 +58,6 @@ class ClothTransportEnv(GS_BaseEnv):
         self.num_agents = self.rover_mngr.get_rovers_num() # get number of rovers, they might have changed when creating the rover manager due to the cloth size
         self.num_non_rl_agents  =  self.num_agents - self.num_rl_agents
         self.rover_mngr.update_non_rl_num_agents(self.num_non_rl_agents) # update the number of non rl agents in the rover manager, which is needed to properly initialize the rover controller when using non rl agents and to step the non rl agents in the step_non_rl function
-
-    
-            # self.trajectory_recorder = TrajectoryRecorder(num_rovers=self.num_agents,
-            #                                               logger=self.logger,
-            #                                               record_dims=2, 
-            #                                               save_path=self.log_path)
             
         self.target_pos = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float).contiguous()
 
@@ -94,22 +87,6 @@ class ClothTransportEnv(GS_BaseEnv):
         self._add_obstacle_entities()
 
         self.scene.build(n_envs=self.num_envs) #env_spacing=(5,5)
-
-        # #Debug lines to see different environment areas
-        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[0],self.env_bounds[0],1],device=self.device), torch.tensor([self.env_bounds[0],self.env_bounds[1],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[0],self.env_bounds[1],1],device=self.device), torch.tensor([self.env_bounds[1],self.env_bounds[1],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[1],self.env_bounds[1],1],device=self.device), torch.tensor([self.env_bounds[1],self.env_bounds[0],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[1],self.env_bounds[0],1],device=self.device), torch.tensor([self.env_bounds[0],self.env_bounds[0],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
-
-        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[0],1],device=self.device), torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[1],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[1],1],device=self.device), torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[1],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[1],1],device=self.device), torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[0],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[0],1],device=self.device), torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[0],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
-
-        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[0],self.target_env_bounds[0],1],device=self.device), torch.tensor([self.target_env_bounds[0],self.target_env_bounds[1],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[0],self.target_env_bounds[1],1],device=self.device), torch.tensor([self.target_env_bounds[1],self.target_env_bounds[1],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[1],self.target_env_bounds[1],1],device=self.device), torch.tensor([self.target_env_bounds[1],self.target_env_bounds[0],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[1],self.target_env_bounds[0],1],device=self.device), torch.tensor([self.target_env_bounds[0],self.target_env_bounds[0],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
 
         self.extras = SN()
 
@@ -160,11 +137,6 @@ class ClothTransportEnv(GS_BaseEnv):
         if self.entities_cfg.cloth.visualize:  
             self.cloth.get_cloth_closest_particle_to_robot_sphere(self.rover_mngr)
             self.cloth.fix_cloth_particles(rover_mngr=self.rover_mngr)
-
-            # self.cloth_1.fix_particles(self.cloth_1.find_closest_particle((1, 1, 1.0)))
-            # self.cloth_1.fix_particles(self.cloth_1.find_closest_particle((3, 3, 1.0)))
-            # self.cloth_1.fix_particles(self.cloth_1.find_closest_particle((1, 3, 1.0)))
-            # self.cloth_1.fix_particles(self.cloth_1.find_closest_particle((3, 1, 1.0)))
 
         load_env_time = 1/(self.dt*10)
         for i in range(int(load_env_time)):
@@ -242,12 +214,7 @@ class ClothTransportEnv(GS_BaseEnv):
                 cylinder_positions=self.obs_mngr.cyl_mngr.get_positions(),
                 goal_positions=self.target_pos
             )
-            # self.trajectory_recorder.clear_data()
-            # self.trajectory_recorder.set_goal_position(self.target_pos[..., :2])
-
-            # # self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
-
-            # self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
+            
         if self.num_rl_agents > 0:
             return self._get_states().reshape(self.num_envs*self.num_rl_agents, self.num_states)
         
@@ -275,7 +242,6 @@ class ClothTransportEnv(GS_BaseEnv):
 
         self._temp_target_distance[envs_idx] = self._get_rover_2_feature_distance(self.target_pos, mode='2d',env_idx=envs_idx) 
         
-
       
 
     def step(self, actions):
@@ -334,8 +300,6 @@ class ClothTransportEnv(GS_BaseEnv):
             self.path_tracker.record(
                 rover_positions= self.rover_mngr.get_rovers_pos(to_tensor=True)
             )
-            # self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'), goal_pos=self.target_pos[...,:2])
-            # self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
 
         self._reset_idx(reset_envs_idx.nonzero(as_tuple=False).reshape(-1))
 
@@ -360,7 +324,6 @@ class ClothTransportEnv(GS_BaseEnv):
         # This function is to avoid repeated computations in reward functions, get states function, check collisions, and other functions.
         self._temp_target_distance = self._get_rover_2_feature_distance(self.target_pos, mode='2d')
         if self.obstacles_enabled:
-            # self._temp_obstacle_distance_only_feature_radii = self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
             self._temp_obstacles_distance = self.obs_mngr.get_distances(mode='2d',use_radii=True) #self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii, use_only_feature_radii=False)
           
     def start_recording(self):
@@ -452,7 +415,6 @@ class ClothTransportEnv(GS_BaseEnv):
         if self.obstacles_enabled:
 
             #boxes 
-            # box_positions = torch.empty((self.num_envs, self.obs_mngr.cfg.boxes.num, 3), device=gs.device, dtype=gs.tc_float)
             box_z = self.obs_mngr.box_mngr.cfg.height/2
 
             box_xy = torch.tensor([
@@ -467,8 +429,6 @@ class ClothTransportEnv(GS_BaseEnv):
 
 
             #cylinders
-            # cylinder_positions = torch.empty((self.num_envs, self.obs_mngr.cfg.cylinders.num, 3), device=gs.device, dtype=gs.tc_float)
-
             cyl_z = self.obs_mngr.cfg.cylinders.height / 2
 
             cyl_xy = torch.tensor([
@@ -484,9 +444,7 @@ class ClothTransportEnv(GS_BaseEnv):
                     [14,   0.2 ],
                     [15,    -2 ],
                     [16,     2 ],
-                    # [16,     0 ],
-                    [17,    -1.6 ], #1.5
-                    # [17,    -1 ],
+                    [17,    -1.6 ],
                     [17,     0.75 ]
                     ], device=gs.device, dtype=gs.tc_float)  # [N, 2]
 
@@ -508,97 +466,90 @@ class ClothTransportEnv(GS_BaseEnv):
         Args:
             envs_idx (Tensor): Indices of environments requiring target resampling.
         """
-      
-        self.target_pos[envs_idx] = torch.tensor((20,0,1), device=gs.device, dtype=gs.tc_float)
+
+        MIN_DIST = 0.20      
+        MAX_TRIES = 200
+
+        n = len(envs_idx)
+
+        # ── Corridor bounds (derived from box geometry) ──────────────────────
+        box_half_len   = self.obs_mngr.box_mngr.cfg.length / 2   # 11.0
+        box_half_width = self.obs_mngr.box_mngr.cfg.width  / 2   # 1.0
+        box_cx = 10.0                                             # common x-centre
+
+        # Inner edges of the two boxes define the y corridor
+        # Box at y=+4 → inner edge at y = 4 - 1 = +3
+        # Box at y=-4 → inner edge at y = -4 + 1 = -3
+        x_min = box_cx - box_half_len + 0.5   #  -0.5  (small margin from ends)
+        x_max = box_cx + box_half_len - 0.5   #  20.5
+        y_min = -4.0 + box_half_width + MIN_DIST  # -3.8
+        y_max =  4.0 - box_half_width - MIN_DIST  # +3.8
+
+        goal_z = self.target_pos[0, 2]   # keep whatever z is already used
+
+        # ── Obstacle data (shared across envs – obstacles don't change) ───────
+        # Cylinders: [N_cyl, 2]  (x, y)
+        cyl_xy  = self.obs_mngr.cyl_mngr.positions[0, :, :2]   # [N_cyl, 2]
+        cyl_r   = self.obs_mngr.cyl_mngr.cfg.radius             # scalar
+
+        # Boxes: use box SDF (already vectorised in the manager)
+        box_xy  = self.obs_mngr.box_mngr.positions[0, :, :2]    # [N_box, 2]
+        box_he  = self.obs_mngr.box_mngr._half_extents_base      # [2]  (lx, ly)
+
+        # ── Sample until every environment has a valid goal ───────────────────
+        accepted = torch.zeros(n, dtype=torch.bool, device=gs.device)
+        result   = torch.zeros(n, 3, dtype=gs.tc_float, device=gs.device)
+
+        for _ in range(MAX_TRIES):
+            if accepted.all():
+                break
+
+            pending = (~accepted).sum().item()
+
+            # Random candidates in the corridor  [pending, 2]
+            cands = torch.zeros(pending, 2, device=gs.device, dtype=gs.tc_float)
+            cands[:, 0] = (torch.rand(pending, device=gs.device) * (x_max - x_min) + x_min)
+            cands[:, 1] = (torch.rand(pending, device=gs.device) * (y_max - y_min) + y_min)
+
+            # ── Distance to cylinders ─────────────────────────────────────────
+            # [pending, N_cyl]
+            diff_cyl  = cands.unsqueeze(1) - cyl_xy.unsqueeze(0)
+            dist_cyl  = torch.linalg.norm(diff_cyl, dim=-1) - cyl_r   # signed clearance
+            ok_cyl    = dist_cyl.min(dim=1).values >= MIN_DIST          # [pending]
+
+            # ── Distance to box surfaces (box SDF) ───────────────────────────
+            # [pending, N_box]
+            diff_box  = cands.unsqueeze(1) - box_xy.unsqueeze(0)        # [pending, N_box, 2]
+            clamped   = torch.clamp(diff_box, -box_he, box_he)
+            residual  = diff_box - clamped                               # zero inside box
+            dist_box  = torch.linalg.norm(residual, dim=-1)             # [pending, N_box]
+            ok_box    = dist_box.min(dim=1).values >= MIN_DIST           # [pending]
+
+            ok = ok_cyl & ok_box   # [pending]
+
+            # Write accepted candidates back into the result buffer
+            pending_indices = (~accepted).nonzero(as_tuple=True)[0]
+            newly_accepted  = pending_indices[ok]
+            result[newly_accepted, :2] = cands[ok]
+            result[newly_accepted,  2] = goal_z
+            accepted[newly_accepted]   = True
+
+        # Fallback: any still-pending env gets the corridor centre
+        if not accepted.all():
+            fallback = ~accepted
+            result[fallback, 0] = (x_min + x_max) / 2
+            result[fallback, 1] = 0.0
+            result[fallback, 2] = goal_z
+
+        self.target_pos[envs_idx] = result
 
 
-    # def _resample_target(self, envs_idx):
-    #     """
-    #     Randomly place the goal inside the corridor delimited by the two boxes,
-    #     at least 20 cm away from every obstacle (cylinders and box surfaces).
-    #     """
-    #     MIN_DIST = 0.20          # metres
-    #     MAX_TRIES = 200
-
-    #     n = len(envs_idx)
-
-    #     # ── Corridor bounds (derived from box geometry) ──────────────────────
-    #     box_half_len   = self.obs_mngr.box_mngr.cfg.length / 2   # 11.0
-    #     box_half_width = self.obs_mngr.box_mngr.cfg.width  / 2   # 1.0
-    #     box_cx = 10.0                                             # common x-centre
-
-    #     # Inner edges of the two boxes define the y corridor
-    #     # Box at y=+4 → inner edge at y = 4 - 1 = +3
-    #     # Box at y=-4 → inner edge at y = -4 + 1 = -3
-    #     x_min = box_cx - box_half_len + 0.5   #  -0.5  (small margin from ends)
-    #     x_max = box_cx + box_half_len - 0.5   #  20.5
-    #     y_min = -4.0 + box_half_width + MIN_DIST  # -3.8
-    #     y_max =  4.0 - box_half_width - MIN_DIST  # +3.8
-
-    #     goal_z = self.target_pos[0, 2]   # keep whatever z is already used
-
-    #     # ── Obstacle data (shared across envs – obstacles don't change) ───────
-    #     # Cylinders: [N_cyl, 2]  (x, y)
-    #     cyl_xy  = self.obs_mngr.cyl_mngr.positions[0, :, :2]   # [N_cyl, 2]
-    #     cyl_r   = self.obs_mngr.cyl_mngr.cfg.radius             # scalar
-
-    #     # Boxes: use box SDF (already vectorised in the manager)
-    #     box_xy  = self.obs_mngr.box_mngr.positions[0, :, :2]    # [N_box, 2]
-    #     box_he  = self.obs_mngr.box_mngr._half_extents_base      # [2]  (lx, ly)
-
-    #     # ── Sample until every environment has a valid goal ───────────────────
-    #     accepted = torch.zeros(n, dtype=torch.bool, device=gs.device)
-    #     result   = torch.zeros(n, 3, dtype=gs.tc_float, device=gs.device)
-
-    #     for _ in range(MAX_TRIES):
-    #         if accepted.all():
-    #             break
-
-    #         pending = (~accepted).sum().item()
-
-    #         # Random candidates in the corridor  [pending, 2]
-    #         cands = torch.zeros(pending, 2, device=gs.device, dtype=gs.tc_float)
-    #         cands[:, 0] = (torch.rand(pending, device=gs.device) * (x_max - x_min) + x_min)
-    #         cands[:, 1] = (torch.rand(pending, device=gs.device) * (y_max - y_min) + y_min)
-
-    #         # ── Distance to cylinders ─────────────────────────────────────────
-    #         # [pending, N_cyl]
-    #         diff_cyl  = cands.unsqueeze(1) - cyl_xy.unsqueeze(0)
-    #         dist_cyl  = torch.linalg.norm(diff_cyl, dim=-1) - cyl_r   # signed clearance
-    #         ok_cyl    = dist_cyl.min(dim=1).values >= MIN_DIST          # [pending]
-
-    #         # ── Distance to box surfaces (box SDF) ───────────────────────────
-    #         # [pending, N_box]
-    #         diff_box  = cands.unsqueeze(1) - box_xy.unsqueeze(0)        # [pending, N_box, 2]
-    #         clamped   = torch.clamp(diff_box, -box_he, box_he)
-    #         residual  = diff_box - clamped                               # zero inside box
-    #         dist_box  = torch.linalg.norm(residual, dim=-1)             # [pending, N_box]
-    #         ok_box    = dist_box.min(dim=1).values >= MIN_DIST           # [pending]
-
-    #         ok = ok_cyl & ok_box   # [pending]
-
-    #         # Write accepted candidates back into the result buffer
-    #         pending_indices = (~accepted).nonzero(as_tuple=True)[0]
-    #         newly_accepted  = pending_indices[ok]
-    #         result[newly_accepted, :2] = cands[ok]
-    #         result[newly_accepted,  2] = goal_z
-    #         accepted[newly_accepted]   = True
-
-    #     # Fallback: any still-pending env gets the corridor centre
-    #     if not accepted.all():
-    #         fallback = ~accepted
-    #         result[fallback, 0] = (x_min + x_max) / 2
-    #         result[fallback, 1] = 0.0
-    #         result[fallback, 2] = goal_z
-
-    #     self.target_pos[envs_idx] = result
-
+        # used to test the global genearlization of the policy 
+        #self.target_pos[envs_idx] = torch.tensor((20,0,1), device=gs.device, dtype=gs.tc_float)
 
 
     def _update_target_position(self):
         if self.env_cfg.show_viewer:
-            # if self.mode == 'eval':
-            #     self.target_pos = self.target_pos + self.target_pos*self.dt*0.03 #move target in eval to show that the rovers are following it, this is not used for training    
             self.target.set_pos(self.target_pos, zero_velocity=True)
 
 
