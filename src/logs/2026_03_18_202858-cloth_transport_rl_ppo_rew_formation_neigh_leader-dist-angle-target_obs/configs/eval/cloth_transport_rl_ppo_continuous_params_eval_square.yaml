@@ -1,7 +1,7 @@
 rl:
-  algorithm: "PPO" 
+  algorithm: "PPO"
   train_func: "RL_leader_PPOTrain_w_CoordLayer"
-  eval_func: "RL_leader_PPOEval_w_Coord_layer"
+  eval_func: "RL_leader_PPOEval_Coord_layer_TestEnv" #"RL_leader_PPOEval_w_Coord_layer"
 
   n_actions: 2                            # Number of actions per agent
   is_discrete: False                     # Whether the action space is discrete or continuous

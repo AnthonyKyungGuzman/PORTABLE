@@ -8,7 +8,7 @@ import os
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from obstacles import CylinderObstaclesConfig, BoxObstaclesConfig, ObstaclesConfig
+from env.ClothTransportContinuousActionsTest.obstacles import CylinderObstaclesConfig, BoxObstaclesConfig, ObstaclesConfig
 
 mpl.rcParams.update({
     # Requires a LaTeX install (TeX Live / MiKTeX). Without one, set

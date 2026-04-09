@@ -1,6 +1,6 @@
 
 genesis:
-  env_name: "ClothTransportContinuousActionsEnv"
+  env_name: "ClothTransportContinuousActionsEnvTestDiamond"
 
   #Init params
   seed: 993064
@@ -18,8 +18,8 @@ genesis:
   cam_fov: 30 
   cam_res: [1280, 720]
   max_FPS: 60
-  cam_pos: [15.0, 0.0, 5.0]
-  cam_lookat: [0.0, 0.0, 0.0]
+  cam_pos: [10.0, 0.0, 30.0]
+  cam_lookat: [10.0, 0.0, 0.0]
 
   show_viewer: False # parameter also passed as arg and overrides this value
 
@@ -47,7 +47,7 @@ genesis:
       leader_id: [0]     # leader index
       ids: []     # ids of non rl rovers, should be the same as the number of agents in the env - number of agents controlled by RL
   env:
-    n_agents: 4 #number of agents to appear in simulation, does not requires to be controller by RL
+    n_agents: 6 #number of agents to appear in simulation, does not requires to be controller by RL
     ratio: 1 # length of the size of the squared arena (the default area is given by the cloth area (if the cloth area is not square the largest side is used and default to square area))(goal is sampled in a square of size ratio*arena_size + GOAL_EXTRA_BOUNDARY)
     ratio_eval: 1 # length of the size of the squared arena during evaluation
     enable_obstacles: True
