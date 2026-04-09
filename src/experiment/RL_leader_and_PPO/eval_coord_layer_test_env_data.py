@@ -1,5 +1,6 @@
 import numpy as np
 import torch
+from tqdm import tqdm
 from types import SimpleNamespace as SN
 
 from lib.registry import EXPERIMENT_EVAL_REGISTRY
@@ -127,44 +128,53 @@ def default_eval_agent(agents,
         coord_mngr = init_coord_layer(params, eval_env, process_formation_states, leader_agent, agent)
         coordinate = True 
 
-        N_ENVS = params.rl_params.n_env_eval
+        N_ENVS = eval_clock.get(unit='max_episodes')
 
         buffer = EpisodeBuffer(target_n=N_ENVS)
 
-        trackers = [EpisodeTracker(env_idx=e) for e in range(N_ENVS)]
+        # trackers = [EpisodeTracker(env_idx=e) for e in range(N_ENVS)]
 
         eval_obs = eval_env.reset()
 
         n_envs_count = torch.zeros(1, device=params.device, dtype=torch.int64)
 
+        pbar = tqdm(total=N_ENVS, desc="Environments Progress")
+
+        n_envs_increase = 1
+
         with torch.no_grad():
-            while not buffer.is_full():          
-                while  True:
+            for episode in range(eval_clock.get(unit='max_episodes')):
+                eval_dones = [False]
+                eval_obs = eval_env.reset()
+                epi_tracker = EpisodeTracker(env_idx=0) 
+                while  (eval_env._temp_target_distance[0] > params.rl_params.reward.distances.goal).all():#not any(eval_dones) and eval_clock.get('frame') < eval_clock.get('max_frame'):
                     eval_clock.tick('t')
                     curr_distances = eval_env.rover_mngr.get_rover_2_rover_distance(mode='2d')
                     eval_actions_mean, coord_info = coordinate_multi_robot(eval_env, eval_obs, curr_distances, coord_mngr, coordinate)
-                    eval_obs, reset_idx  = eval_env.step(eval_actions_mean)
+                    eval_actions_mean = torch.hstack((-torch.ones((4,1)),torch.zeros((4,1))))
+                    eval_obs, dones  = eval_env.step(eval_actions_mean)
 
                     dones_idx = eval_env.get_done_idx()
                     collision_flags = eval_env.get_collision_idx()
 
-                    n_envs_count += dones_idx.sum() + collision_flags.sum()
+                    if collision_flags:
+                        epi_tracker.mark_collision()
+                    epi_tracker.record(coord_info)
 
-                    for e in range(N_ENVS):
-                        # mark collision BEFORE recording so the colliding step is excluded
-                        if collision_flags[e]:
-                            trackers[e].mark_collision()
-                        trackers[e].record(coord_info)
-                    
-                    if n_envs_count == N_ENVS:
+                    if dones:
                         break
-
-                for e in range(N_ENVS):
-                    if buffer.is_full():
-                        break
-                    buffer.commit(trackers[e])
                 
-                buffer.save(params.paths.evaluation_metrics+f"/{N_ENVS}_experiment.pt")
+                n_envs_count +=1 
+                pbar.update(n_envs_increase)
+
+                if buffer.is_full():
+                        break
+                buffer.commit(epi_tracker)
+
+            buffer.save(params.paths.evaluation_metrics+f"/{N_ENVS}_experiment_w_5_followers_dim_x_3_y_2-5_triangle.pt")
+
+
+
 
                 # eval_env.path_tracker.plot(
                 #                         env_idx = 0,
@@ -177,6 +187,39 @@ def default_eval_agent(agents,
                 #                     )
                 
                 # eval_env.path_tracker.save(filename=f"{eval_clock.get('instance')}_ckpt_{episode}_ep", env_idx=0)
+
+
+
+
+            #     with torch.no_grad():
+            # while not buffer.is_full():          
+            #     while  n_envs_count < N_ENVS:
+            #         eval_clock.tick('t')
+            #         curr_distances = eval_env.rover_mngr.get_rover_2_rover_distance(mode='2d')
+            #         eval_actions_mean, coord_info = coordinate_multi_robot(eval_env, eval_obs, curr_distances, coord_mngr, coordinate)
+            #         eval_obs, reset_idx  = eval_env.step(eval_actions_mean)
+
+            #         dones_idx = eval_env.get_done_idx()
+            #         collision_flags = eval_env.get_collision_idx()
+
+            #         n_envs_increase = dones_idx.sum() + collision_flags.sum()
+
+            #         n_envs_count += n_envs_increase
+
+            #         for e in range(N_ENVS):
+            #             # mark collision BEFORE recording so the colliding step is excluded
+            #             if collision_flags[e]:
+            #                 trackers[e].mark_collision()
+            #             trackers[e].record(coord_info)
+
+            #         pbar.update(n_envs_increase.item())
+
+            #     for e in range(N_ENVS):
+            #         if buffer.is_full():
+            #             break
+            #         buffer.commit(trackers[e])
+                
+            #     buffer.save(params.paths.evaluation_metrics+f"/{N_ENVS}_experiment.pt")
                 
 
 

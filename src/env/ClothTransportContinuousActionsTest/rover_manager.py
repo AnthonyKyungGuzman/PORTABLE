@@ -64,6 +64,13 @@ class RoverManager():
                     type = 'rl'
             
             self.rovers.append(ROVER(scene, positions[i], type))
+
+        # self.positions = torch.tensor([[[ 0.0500,  0.0000,  0.0000],
+        #                                 [-1.4500,  0.5625,  0.0000],
+        #                                 [-1.4500, -0.5625,  0.0000],
+        #                                 [-0.7000, -0.2625,  0.0000],
+        #                                 [-1.6000,  0.0000,  0.0000],
+        #                                 [-0.7000,  0.2625,  0.0000]]], device='cuda:0')
      
     def _get_rovers_init_position(self,logger):
         if self.num_rovers == 1:

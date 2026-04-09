@@ -43,7 +43,6 @@ _PER_ENV_KEYS = {
 }
 
 
-
 # ---------------------------------------------------------------------------
 # EpisodeTracker  — accumulates one episode for ONE environment
 # ---------------------------------------------------------------------------
@@ -94,9 +93,8 @@ class EpisodeTracker:
                 continue
 
             if key in _PER_ENV_KEYS:
-                # shape (n_envs,)  →  scalar
-                snapshot[key] = val[self.env_idx].clone()
-
+                # shape (n_envs,)  →  scalar, moved to CPU
+                snapshot[key] = val[self.env_idx].cpu().clone()
 
         self._steps.append(snapshot)
 
@@ -163,7 +161,7 @@ class EpisodeBuffer:
             return
         episode_data = tracker.as_dict()
         if episode_data:
-            episode_data["collided"] = torch.tensor(tracker.collided)
+            episode_data["collided"] = torch.tensor(tracker.collided, device="cpu")
             self._episodes.append(episode_data)
 
     # ── queries ───────────────────────────────────────────────────────────────
@@ -185,11 +183,15 @@ class EpisodeBuffer:
         Episodes with different lengths are padded with NaN (floats) or False
         (bools) so the output tensors are rectangular.
 
+        Scalar per-episode values (e.g. ``"collided"``) are stacked directly
+        into a 1-D tensor of shape (n_episodes,) and are never padded.
+
         Returns
         -------
         data : dict
-            Each value has shape (n_episodes, T_max)  or
-                                 (n_episodes, T_max, n_agents)
+            Trajectory keys : shape (n_episodes, T_max) or
+                                    (n_episodes, T_max, n_agents)
+            Scalar keys      : shape (n_episodes,)
             where T_max is the longest stored episode.
         """
         if not self._episodes:
@@ -200,94 +202,178 @@ class EpisodeBuffer:
         for ep in self._episodes:
             all_keys.update(ep.keys())
 
+        # split keys into time-series (ndim >= 1) and scalars (ndim == 0)
+        scalar_keys = {
+            k for k in all_keys
+            if any(k in ep and ep[k].ndim == 0 for ep in self._episodes)
+        }
+        series_keys = all_keys - scalar_keys
+
         data: Dict[str, torch.Tensor] = {}
-        T_max = max(ep[k].shape[0] for ep in self._episodes for k in ep if k in all_keys)
 
-        for key in sorted(all_keys):
-            slices = []
-            for ep in self._episodes:
-                if key not in ep:
-                    continue
-                t = ep[key]             # (T,) or (T, n_agents)
-                T = t.shape[0]
-                pad_len = T_max - T
+        # ── scalar keys: stack directly, no padding needed ────────────────────
+        for key in sorted(scalar_keys):
+            vals = [ep[key] for ep in self._episodes if key in ep]
+            if vals:
+                data[key] = torch.stack(vals, dim=0)   # (n_episodes,)
 
-                if pad_len > 0:
-                    pad_shape = (pad_len,) + t.shape[1:]
-                    if t.dtype == torch.bool:
-                        pad = torch.zeros(pad_shape, dtype=torch.bool)
-                    else:
-                        pad = torch.full(pad_shape, float("nan"), dtype=t.dtype)
-                    t = torch.cat([t, pad], dim=0)
+        # ── time-series keys: pad shorter episodes to T_max ───────────────────
+        if series_keys:
+            T_max = max(
+                ep[k].shape[0]
+                for ep in self._episodes
+                for k in series_keys
+                if k in ep
+            )
 
-                slices.append(t)
+            for key in sorted(series_keys):
+                slices = []
+                for ep in self._episodes:
+                    if key not in ep:
+                        continue
+                    t = ep[key]          # (T,) or (T, n_agents)
+                    pad_len = T_max - t.shape[0]
 
-            if slices:
-                data[key] = torch.stack(slices, dim=0)   # (n_episodes, T_max, ...)
+                    if pad_len > 0:
+                        pad_shape = (pad_len,) + t.shape[1:]
+                        pad = (torch.zeros(pad_shape, dtype=torch.bool)
+                               if t.dtype == torch.bool
+                               else torch.full(pad_shape, float("nan"), dtype=t.dtype))
+                        t = torch.cat([t, pad], dim=0)
+
+                    slices.append(t)
+
+                if slices:
+                    data[key] = torch.stack(slices, dim=0)   # (n_episodes, T_max, ...)
 
         return data
 
     def get_summary(self) -> Dict[str, torch.Tensor]:
         """
-        Convenience method: returns per-episode scalar summaries useful for
-        quick bar/box plots without loading full trajectories.
+        Returns per-episode and aggregate scalar summaries.
 
-        Returns
-        -------
-        summary : dict
-            "episode_length"           : (n_episodes,) long
-            "mean_min_robot_dist"      : (n_episodes,) float
-            "mean_max_robot_dist"      : (n_episodes,) float
-            "mean_min_obs_dist"        : (n_episodes,) float  (ignores inf steps)
-            "formation_violation_rate" : (n_episodes,) float  [0, 1]
-            "collided"                 : (n_episodes,) bool   — per-episode collision flag
-            "n_collided"               : scalar long   — number of collided episodes
-            "n_clean"                  : scalar long   — number of collision-free episodes
-            "collision_rate"           : scalar float  — n_collided / n_episodes  [0, 1]
-            "clean_rate"               : scalar float  — n_clean   / n_episodes  [0, 1]
+        Per-episode vectors  (n_episodes,)
+        -----------------------------------
+        "episode_length"           : long
+        "mean_min_robot_dist"      : float  — per-episode mean of min pairwise dist
+        "mean_max_robot_dist"      : float  — per-episode mean of max pairwise dist
+        "formation_violation_rate" : float  — fraction of steps where rule fired [0,1]
+        "collided"                 : bool   — True if episode ended in collision
+
+        Aggregate scalars  ()
+        ----------------------
+        "mean_episode_length"      : float
+        "std_episode_length"       : float
+        "mean_of_mean_min_dist"    : float  — mean  across episodes of mean_min_robot_dist
+        "std_of_mean_min_dist"     : float  — std   across episodes of mean_min_robot_dist
+        "mean_of_mean_max_dist"    : float
+        "std_of_mean_max_dist"     : float
+        "mean_violation_rate"      : float
+        "std_violation_rate"       : float
+        "overall_min_robot_dist"   : float  — global minimum pairwise distance seen
+        "overall_max_robot_dist"   : float  — global maximum pairwise distance seen
+        "overall_min_obs_dist"     : float  — global minimum obstacle distance seen
+        "n_collided"               : long
+        "n_clean"                  : long
+        "collision_rate"           : float  [0, 1]
+        "clean_rate"               : float  [0, 1]
         """
         summary: Dict[str, torch.Tensor] = {}
 
-        lengths, mean_min_r, mean_max_r, mean_min_o, viol_rate, collided_flags = [], [], [], [], [], []
+        lengths       = []
+        mean_min_r    = []
+        mean_max_r    = []
+        viol_rate     = []
+        collided_flags= []
+        all_min_r     = []   # every per-step value across all episodes
+        all_max_r     = []
+        all_min_o     = []   # finite obstacle distances across all episodes
 
         for ep in self._episodes:
-            T = ep.get("min_robot_dist", torch.tensor([])).shape[0]
-            lengths.append(T)
+            # ── episode length (robust against scalar keys) ───────────────────
+            _ref = ep.get("min_robot_dist")
+            if _ref is None:
+                _ref = next((v for v in ep.values() if v.ndim >= 1), None)
+            lengths.append(_ref.shape[0] if _ref is not None and _ref.ndim >= 1 else 0)
 
+            # ── per-episode means ─────────────────────────────────────────────
             if "min_robot_dist" in ep:
-                mean_min_r.append(ep["min_robot_dist"].float().mean())
-            if "max_robot_dist" in ep:
-                mean_max_r.append(ep["max_robot_dist"].float().mean())
-            if "min_obs_dist" in ep:
-                finite = ep["min_obs_dist"][ep["min_obs_dist"] != float("inf")]
-                mean_min_o.append(finite.float().mean() if finite.numel() > 0
-                                  else torch.tensor(float("nan")))
-            if "formation_violated" in ep:
-                rate = ep["formation_violated"].float().mean()
-                viol_rate.append(rate)
+                vals = ep["min_robot_dist"].float()
+                mean_min_r.append(vals.mean())
+                all_min_r.append(vals)
 
-            # collision flag stored by commit()
-            collided_flags.append(ep.get("collided", torch.tensor(False)))
+            if "max_robot_dist" in ep:
+                vals = ep["max_robot_dist"].float()
+                mean_max_r.append(vals.mean())
+                all_max_r.append(vals)
+
+            if "formation_violated" in ep:
+                viol_rate.append(ep["formation_violated"].float().mean())
+
+            if "min_obs_dist" in ep:
+                finite = ep["min_obs_dist"].float()
+                finite = finite[finite != float("inf")]
+                if finite.numel() > 0:
+                    all_min_o.append(finite)
+
+            collided_flags.append(ep.get("collided", torch.tensor(False, device="cpu")))
 
         def _stack(lst):
             return torch.stack(lst) if lst else torch.tensor([])
 
-        collided_tensor = _stack(collided_flags).bool()   # (n_episodes,)
-        n_total     = len(self._episodes)
-        n_collided  = int(collided_tensor.sum().item())
-        n_clean     = n_total - n_collided
+        def _mean_std(lst):
+            if not lst:
+                nan = torch.tensor(float("nan"))
+                return nan, nan
+            t = torch.stack(lst).float()
+            return t.mean(), t.std(unbiased=True if len(lst) > 1 else False)
 
-        summary["episode_length"]           = torch.tensor(lengths, dtype=torch.long)
+        # ── per-episode vectors ───────────────────────────────────────────────
+        ep_lengths     = torch.tensor(lengths, dtype=torch.long)
+        collided_tensor= _stack(collided_flags).bool()
+        n_total    = len(self._episodes)
+        n_collided = int(collided_tensor.sum().item())
+        n_clean    = n_total - n_collided
+
+        summary["episode_length"]           = ep_lengths
         summary["mean_min_robot_dist"]      = _stack(mean_min_r)
         summary["mean_max_robot_dist"]      = _stack(mean_max_r)
-        summary["mean_min_obs_dist"]        = _stack(mean_min_o)
         summary["formation_violation_rate"] = _stack(viol_rate)
-        # ── collision stats ───────────────────────────────────────────────────
-        summary["collided"]              = collided_tensor               # (n_episodes,) bool
-        summary["n_collided"]            = torch.tensor(n_collided,  dtype=torch.long)
-        summary["n_clean"]               = torch.tensor(n_clean,     dtype=torch.long)
-        summary["collision_rate"]        = torch.tensor(n_collided / max(n_total, 1))
-        summary["clean_rate"]            = torch.tensor(n_clean     / max(n_total, 1))
+        summary["collided"]                 = collided_tensor
+
+        # ── aggregate mean / std ──────────────────────────────────────────────
+        mu_len, sd_len   = _mean_std([l.float() for l in ep_lengths])
+        mu_mn,  sd_mn    = _mean_std(mean_min_r)
+        mu_mx,  sd_mx    = _mean_std(mean_max_r)
+        mu_vr,  sd_vr    = _mean_std(viol_rate)
+
+        summary["mean_episode_length"]   = mu_len
+        summary["std_episode_length"]    = sd_len
+        summary["mean_of_mean_min_dist"] = mu_mn
+        summary["std_of_mean_min_dist"]  = sd_mn
+        summary["mean_of_mean_max_dist"] = mu_mx
+        summary["std_of_mean_max_dist"]  = sd_mx
+        summary["mean_violation_rate"]   = mu_vr
+        summary["std_violation_rate"]    = sd_vr
+
+        # ── global extremes ───────────────────────────────────────────────────
+        if all_min_r:
+            cat = torch.cat(all_min_r)
+            summary["overall_min_robot_dist"] = cat.min()
+            summary["overall_max_robot_dist"] = torch.cat(all_max_r).max() if all_max_r else torch.tensor(float("nan"))
+        else:
+            summary["overall_min_robot_dist"] = torch.tensor(float("nan"))
+            summary["overall_max_robot_dist"] = torch.tensor(float("nan"))
+
+        summary["overall_min_obs_dist"] = (
+            torch.cat(all_min_o).min() if all_min_o else torch.tensor(float("nan"))
+        )
+
+        # ── collision counts ──────────────────────────────────────────────────
+        summary["n_collided"]    = torch.tensor(n_collided, dtype=torch.long)
+        summary["n_clean"]       = torch.tensor(n_clean,    dtype=torch.long)
+        summary["collision_rate"]= torch.tensor(n_collided / max(n_total, 1))
+        summary["clean_rate"]    = torch.tensor(n_clean    / max(n_total, 1))
 
         return summary
 
@@ -395,7 +481,9 @@ def plot_episode_buffer(
         arr = t.float().numpy()
         return np.nanstd(arr, axis=0)
 
-    T_max = next(iter(data.values())).shape[1] if data else 0
+    # scalar keys like 'collided' are (n_episodes,) — skip them for T_max
+    series_tensors = [v for v in data.values() if v.ndim >= 2]
+    T_max = series_tensors[0].shape[1] if series_tensors else 0
     t_axis = np.arange(T_max)
 
     # ── 1. Min robot distance over time ──────────────────────────────────────
@@ -480,6 +568,151 @@ def plot_episode_buffer(
         print(f"Figure saved to {save_path}")
 
     plt.show()
+
+
+# ---------------------------------------------------------------------------
+# LaTeX table export
+# ---------------------------------------------------------------------------
+def to_latex_table(
+    buffer: "EpisodeBuffer",
+    caption: str = "Experiment results",
+    label:   str = "tab:results",
+    digits:  int = 3,
+) -> str:
+    """
+    Build a LaTeX ``booktabs`` table from the buffer summary.
+
+    Each row is one metric; columns are Mean and Std (or a single Value for
+    scalars that have no std counterpart).  The table is ready to paste
+    directly into a LaTeX document — add ``\\usepackage{booktabs}`` to the
+    preamble.
+
+    Parameters
+    ----------
+    buffer  : EpisodeBuffer
+    caption : str   — \\caption{} text
+    label   : str   — \\label{} text
+    digits  : int   — decimal places for floating-point values
+
+    Returns
+    -------
+    latex : str   — complete table environment as a string
+
+    Example
+    -------
+    ::
+
+        print(to_latex_table(buffer, caption="Formation control results"))
+
+        # or write to file:
+        with open("results_table.tex", "w") as f:
+            f.write(to_latex_table(buffer))
+    """
+    s = buffer.get_summary()
+
+    def _f(key: str) -> str:
+        """Format a scalar tensor as a fixed-point string, or — if missing."""
+        if key not in s:
+            return "---"
+        v = s[key]
+        if v.ndim > 0:
+            return "---"
+        val = v.item()
+        if val != val:           # NaN check
+            return "---"
+        if isinstance(val, float):
+            return f"{val:.{digits}f}"
+        return str(val)
+
+    def _pct(key: str) -> str:
+        """Format a rate scalar as a percentage string."""
+        if key not in s:
+            return "---"
+        v = s[key].item()
+        if v != v:
+            return "---"
+        return "{}\\%".format(f"{v * 100:.1f}")
+
+    # ── table rows: (display name, mean key, std key | None) ─────────────────
+    rows = [
+        ("Episode length (steps)",
+         "mean_episode_length",   "std_episode_length"),
+        ("Mean min robot distance (m)",
+         "mean_of_mean_min_dist", "std_of_mean_min_dist"),
+        ("Mean max robot distance (m)",
+         "mean_of_mean_max_dist", "std_of_mean_max_dist"),
+        ("Formation violation rate",
+         "mean_violation_rate",   "std_violation_rate"),
+    ]
+
+    scalar_rows = [
+        ("Overall min robot distance (m)", "overall_min_robot_dist"),
+        ("Overall max robot distance (m)", "overall_max_robot_dist"),
+        ("Overall min obstacle distance (m)", "overall_min_obs_dist"),
+    ]
+
+    n_eps      = len(buffer._episodes)
+    n_collided = s["n_collided"].item() if "n_collided" in s else "---"
+    n_clean    = s["n_clean"].item()    if "n_clean"    in s else "---"
+
+    # ── assemble LaTeX ────────────────────────────────────────────────────────
+    SEP  = "\n"
+    BS   = "\\"       # single backslash
+    DBS  = "\\\\"     # double backslash (LaTeX line ending)
+
+    def _row(display, mean_val, std_val):
+        return "        {} & ${}$ & ${}$ {}{}".format(
+            display, mean_val, std_val, DBS, DBS)
+
+    def _wide_row(display, val):
+        return "        {} & {}multicolumn{{2}}{{c}}{{${}$}} {}{}".format(
+            display, BS, val, DBS, DBS)
+
+    def _plain_wide(display, val):
+        return "        {} & {}multicolumn{{2}}{{c}}{{{}}} {}{}".format(
+            display, BS, val, DBS, DBS)
+
+    def _section(title):
+        return "        {}multicolumn{{3}}{{l}}{{{}textit{{{}}}}} {}{}".format(
+            BS, BS, title, DBS, DBS)
+
+    lines = [
+        "{}begin{{table}}[ht]".format(BS),
+        "    {}centering".format(BS),
+        "    {}caption{{{}}}".format(BS, caption),
+        "    {}label{{{}}}".format(BS, label),
+        "    {}begin{{tabular}}{{lcc}}".format(BS),
+        "        {}toprule".format(BS),
+        "        {}textbf{{Metric}} & {}textbf{{Mean}} & {}textbf{{Std}} {}{}".format(
+            BS, BS, BS, DBS, DBS),
+        "        {}midrule".format(BS),
+    ]
+
+    for display, mu_key, sd_key in rows:
+        lines.append(_row(display, _f(mu_key), _f(sd_key)))
+
+    lines.append("        {}midrule".format(BS))
+    lines.append(_section("Global extremes"))
+    lines.append("        {}midrule".format(BS))
+
+    for display, key in scalar_rows:
+        lines.append(_wide_row(display, _f(key)))
+
+    lines += [
+        "        {}midrule".format(BS),
+        _section("Collision statistics"),
+        "        {}midrule".format(BS),
+        _plain_wide("Total episodes",           str(n_eps)),
+        _plain_wide("Collided episodes",         str(n_collided)),
+        _plain_wide("Collision-free episodes",   str(n_clean)),
+        _plain_wide("Collision rate",            _pct("collision_rate")),
+        _plain_wide("Collision-free rate",       _pct("clean_rate")),
+        "        {}bottomrule".format(BS),
+        "    {}end{{tabular}}".format(BS),
+        "{}end{{table}}".format(BS),
+    ]
+
+    return SEP.join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -568,3 +801,11 @@ if __name__ == "__main__":
     assert restored.target_n   == buffer.target_n
     print("\nRound-trip OK — restored buffer has",
           restored.n_episodes, "episodes")
+
+    # ── latex table demo ──────────────────────────────────────────────────────
+    latex = to_latex_table(buffer, caption="Formation control results", label="tab:formation")
+    print("\nLaTeX table:\n")
+    print(latex)
+    with open("results_table.tex", "w") as f:
+        f.write(latex)
+    print("\nTable written to results_table.tex")

@@ -3,10 +3,10 @@ import torch
 import genesis as gs
 from types import SimpleNamespace as SN
 
-
+#TODO: fix visualization of cloth (fix particles works good, but when we move the particles to follow the robot sphere it does not work as expected))
 class ClothManager():
     Z_INITIAL_VALUE = 1.2675 #distance to reach the tracers grip TODO: Get this height from the Tracer URDF file
-    DIM = [0.5, 0.5] #TODO: get the dimension from .obj
+    DIM = [0.5, 0.5] #TODO: get the dimension from .obj  
 
     def __init__(self, scene, entities_cfg, n_envs, display=True, position=(0.0,0.0)): 
         self.info= SN()
@@ -24,15 +24,15 @@ class ClothManager():
         self.closest_particle_idx = []
         
         if display:
-            self.cloth_entity = scene.add_entity(   material=gs.materials.PBD.Cloth(rho=1),
-                                                    # material=gs.materials.PBD.Cloth(rho=self.info.rho,
-                                                    #                              static_friction=0.08,
-                                                    #                              kinetic_friction=0.1,
-                                                    #                              stretch_compliance=0.01,
-                                                    #                              bending_compliance=0.01,
-                                                    #                              stretch_relaxation= 1,
-                                                    #                              bending_relaxation=0.9,
-                                                    #                              air_resistance=0), #,bending_compliance=5,,stretch_relaxation= 0.1,stretch_compliance=0.1  
+            self.cloth_entity = scene.add_entity(   material=gs.materials.PBD.Cloth(),
+                                                        # material=gs.materials.PBD.Cloth(rho=self.info.rho,
+                                                        #                         #   static_friction=0.08,
+                                                        #                         #  kinetic_friction=0.1,
+                                                        #                          stretch_compliance=0.1,
+                                                        #                         #  bending_compliance=0.01,
+                                                        #                         #  stretch_relaxation= 1,
+                                                        #                          bending_relaxation=0.1,
+                                                        #                          air_resistance=0), #,bending_compliance=5,,stretch_relaxation= 0.1,stretch_compliance=0.1  
 
 
                                                     # rho=self.info.rho,
