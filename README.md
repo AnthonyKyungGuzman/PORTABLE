@@ -141,7 +141,7 @@ An output similar to the one below should appear:
 
 # PORTABLE
 
-> *Navigation and Transport of Deformable Objects Through Reinforcement Learning*
+> Navigation and Trans**port** of Deform**able** Objects Through Reinforcement Learning
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.9.1+-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
