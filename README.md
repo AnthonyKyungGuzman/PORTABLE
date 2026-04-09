@@ -2,6 +2,22 @@
 
 > Navigation and Trans**port** of Deform**able** Objects Through Reinforcement Learning
 
+
+<div align="center">
+  <img src="figures/DO_transport_leader_follower_scheme.png" width="20%" alt="Leader-Follower DO Transport" />
+</div>
+
+<!-- <div align="center">
+  <img src="figures/square_formation.png" width="50%" alt="Leader-Follower square formation" />
+</div> -->
+
+<div align="center">
+  <img src="figures/diamond_formation.png" width="70%" alt="Leader-Follower diamond formation" />
+</div>
+
+
+---
+
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.9.1+-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
 ![Genesis](https://img.shields.io/badge/Genesis_World-0.4.0+-00C7B7?style=flat-square)
@@ -120,6 +136,11 @@ uv sync
 
 ## Training
 
+<div align="center">
+  <img src="figures/leader_follower_training_scheme.png" width="50%" alt="Leader-Follower Training Scheme" />
+</div>
+
+
 The formation is trained in two steps, first the leader and then the followers.
 
 Run training from the `src/` directory. 
@@ -150,14 +171,18 @@ To perform the training of the followers after training the leader, several step
    - [eval_w_coord_layer.py](src/experiment/RL_leader_and_PPO/eval_w_coord_layer.py) 
    - [train_w_coord_layer.py](src/experiment/RL_leader_and_PPO/train_w_coord_layer.py)
 
-  Change the following parameter files that correspond to the leader and the leader directory: 
+  Change the following parameters that correspond to that of the leader and the leader directory.
+
+  This lines load the leader into the simulation.
+
    ```bash
       args.genesis_params = "cloth_transport_genesis_params.yaml"
       args.rl_params = "cloth_transport_rl_ppo_continuous_params.yaml"
       args.checkpoint = 100
       args.weights_dir = "2026_03_06_114449-cloth_transport_rl_ppo_leader_rew_target_obs_smooth_nav"
    ```
-   This lines load the leader into the simulation.
+   
+Then run: 
 
 ```bash
 cd src/
@@ -232,7 +257,7 @@ python main.py \
   --rl_params [desired formation file for rl params] \
   --use_wandb false \
   --eval \
-  --checkpoint 100 \
+  --checkpoint [load from the checkpoint you trained] \
   --weights_dir [directory of the follower weights]
 ```
 
@@ -303,7 +328,7 @@ Example output:
 
 ```
 ============================================================
-                    STATIC SYSTEM AUDIT
+                    STATIC SYSTEM AUDIT                     
 ============================================================
 
 ▶ AGENTS (1 detected):
@@ -311,19 +336,32 @@ Example output:
   -------------------------------------------------------
   PPO                       | Class        | This implementation borrows co..
 
-▶ ENVIRONMENTS (2 detected):
+▶ ENVIRONMENTS (3 detected):
   ID                        | TYPE         | DESCRIPTION
   -------------------------------------------------------
-  ClothTransportContinuousActionsEnv     | Class  | Without documentation
-  ClothTransportContinuousActionsEnvTest | Class  | Without documentation
+  ClothTransportContinuousActionsEnv | Class        | Without documentation
+  ClothTransportContinuousActionsEnvTest | Class        | Without documentation
+  ClothTransportContinuousActionsEnvTestDiamond | Class        | Without documentation
 
 ▶ EXPERIMENT_EVALUATION (5 detected):
-  ...
+  ID                        | TYPE         | DESCRIPTION
+  -------------------------------------------------------
+  Ctrl_PPOEval              | Function     | Without documentation
+  DefaultEval               | Function     | Without documentation
+  RL_leader_PPOEval_Coord_layer_TestEnv | Function     | Without documentation
+  RL_leader_PPOEval_Coord_layer_TestEnv_DataCollection | Function     | Without documentation
+  RL_leader_PPOEval_w_Coord_layer | Function     | Without documentation
 
 ▶ EXPERIMENT_TRAINING (3 detected):
-  ...
+  ID                        | TYPE         | DESCRIPTION
+  -------------------------------------------------------
+  Ctrl_PPOTrain             | Function     | Without documentation
+  DefaultTrain              | Function     | Without documentation
+  RL_leader_PPOTrain_w_CoordLayer | Function     | Without documentation
 
 ============================================================
-                 STATE: READY FOR EXECUTION
+                 STATE: READY FOR EXECUTION                 
 ============================================================
-```
+``` 
+
+

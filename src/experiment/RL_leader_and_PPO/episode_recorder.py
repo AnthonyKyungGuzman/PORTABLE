@@ -42,6 +42,10 @@ _PER_ENV_KEYS = {
     "goal_reached",
 }
 
+_PER_AGENT_KEYS = {
+    "obstacle_replaced",
+}
+
 
 # ---------------------------------------------------------------------------
 # EpisodeTracker  — accumulates one episode for ONE environment
@@ -95,6 +99,10 @@ class EpisodeTracker:
             if key in _PER_ENV_KEYS:
                 # shape (n_envs,)  →  scalar, moved to CPU
                 snapshot[key] = val[self.env_idx].cpu().clone()
+
+            elif key in _PER_AGENT_KEYS:
+                # shape (n_envs * n_agents,)  →  (n_agents,), moved to CPU
+                snapshot[key] = val.cpu().clone()
 
         self._steps.append(snapshot)
 
@@ -273,6 +281,8 @@ class EpisodeBuffer:
         "overall_min_robot_dist"   : float  — global minimum pairwise distance seen
         "overall_max_robot_dist"   : float  — global maximum pairwise distance seen
         "overall_min_obs_dist"     : float  — global minimum obstacle distance seen
+        "mean_of_mean_obs_dist"    : float  — mean  across episodes of mean obstacle dist
+        "std_of_mean_obs_dist"     : float  — std   across episodes of mean obstacle dist
         "n_collided"               : long
         "n_clean"                  : long
         "collision_rate"           : float  [0, 1]
@@ -283,6 +293,7 @@ class EpisodeBuffer:
         lengths       = []
         mean_min_r    = []
         mean_max_r    = []
+        mean_obs      = []   # per-episode mean of finite obstacle distances
         viol_rate     = []
         collided_flags= []
         all_min_r     = []   # every per-step value across all episodes
@@ -315,6 +326,7 @@ class EpisodeBuffer:
                 finite = finite[finite != float("inf")]
                 if finite.numel() > 0:
                     all_min_o.append(finite)
+                    mean_obs.append(finite.mean())
 
             collided_flags.append(ep.get("collided", torch.tensor(False, device="cpu")))
 
@@ -346,15 +358,18 @@ class EpisodeBuffer:
         mu_mn,  sd_mn    = _mean_std(mean_min_r)
         mu_mx,  sd_mx    = _mean_std(mean_max_r)
         mu_vr,  sd_vr    = _mean_std(viol_rate)
+        mu_obs, sd_obs   = _mean_std(mean_obs)
 
-        summary["mean_episode_length"]   = mu_len
-        summary["std_episode_length"]    = sd_len
-        summary["mean_of_mean_min_dist"] = mu_mn
-        summary["std_of_mean_min_dist"]  = sd_mn
-        summary["mean_of_mean_max_dist"] = mu_mx
-        summary["std_of_mean_max_dist"]  = sd_mx
-        summary["mean_violation_rate"]   = mu_vr
-        summary["std_violation_rate"]    = sd_vr
+        summary["mean_episode_length"]     = mu_len
+        summary["std_episode_length"]      = sd_len
+        summary["mean_of_mean_min_dist"]   = mu_mn
+        summary["std_of_mean_min_dist"]    = sd_mn
+        summary["mean_of_mean_max_dist"]   = mu_mx
+        summary["std_of_mean_max_dist"]    = sd_mx
+        summary["mean_violation_rate"]     = mu_vr
+        summary["std_violation_rate"]      = sd_vr
+        summary["mean_of_mean_obs_dist"]   = mu_obs
+        summary["std_of_mean_obs_dist"]    = sd_obs
 
         # ── global extremes ───────────────────────────────────────────────────
         if all_min_r:
@@ -643,6 +658,8 @@ def to_latex_table(
          "mean_of_mean_max_dist", "std_of_mean_max_dist"),
         ("Formation violation rate",
          "mean_violation_rate",   "std_violation_rate"),
+        ("Mean obstacle distance (m)",
+         "mean_of_mean_obs_dist", "std_of_mean_obs_dist"),
     ]
 
     scalar_rows = [
@@ -720,92 +737,17 @@ def to_latex_table(
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
     # ── mock config ──────────────────────────────────────────────────────────
-    from dataclasses import dataclass
+    import os
+    experiment_folder = "experiments_data"
+    formation_type = "triangle_formation" # "original_formation"
+    # experiment_data = "1000_experiment_w_2_followers_dim_x_2_y_2_origi.pt"
+    experiment_data =  "1000_experiment_w_5_followers_dim_x_3_y_2-5_triangle.pt" #"1000_experiment.pt"
+    experiment = os.path.join(experiment_folder, formation_type)
+    experiment = os.path.join(experiment, experiment_data)
 
-    @dataclass
-    class MockConfig:
-        n_envs:   int = 4
-        n_agents: int = 3
+    experiment_buffer = EpisodeBuffer.load(experiment)
 
-    cfg = MockConfig()
-    N_ENVS   = cfg.n_envs
-    N_AGENTS = cfg.n_agents
-    T        = 50    # steps per episode
-    N_TARGET = 6     # collect first 6 episodes regardless of outcome
+    plot_episode_buffer(experiment_buffer)
 
-    buffer = EpisodeBuffer(target_n=N_TARGET)
-    total_episodes = 0
-
-    # ── run until buffer is full ──────────────────────────────────────────────
-    while not buffer.is_full():
-        total_episodes += 1
-
-        # one tracker per env for this episode
-        trackers = [EpisodeTracker(env_idx=e) for e in range(N_ENVS)]
-
-        for t in range(T):
-            # simulate info dict (normally from coordinate_multi_robot)
-            mock_info = {
-                "min_robot_dist":     torch.rand(N_ENVS) * 0.5 + 0.2,
-                "max_robot_dist":     torch.rand(N_ENVS) * 1.5 + 0.5,
-                "min_obs_dist":       torch.where(
-                                          torch.rand(N_ENVS) > 0.7,
-                                          torch.rand(N_ENVS) * 2.0,
-                                          torch.full((N_ENVS,), float("inf"))
-                                      ),
-                "formation_violated": torch.rand(N_ENVS) > 0.85,
-                "goal_reached":       torch.zeros(N_ENVS, dtype=torch.bool),
-                "obstacle_replaced":  torch.rand(N_ENVS * N_AGENTS) > 0.9,
-            }
-
-            # simulate collisions: ~10 % chance per non-collided env per step
-            collision_flags = torch.rand(N_ENVS) < 0.10   # (N_ENVS,) bool
-
-            for e in range(N_ENVS):
-                # mark collision BEFORE recording so the colliding step is excluded
-                if collision_flags[e]:
-                    trackers[e].mark_collision()
-                    print(f"    collision in env {e} at step {t} "
-                          f"— recording frozen at {trackers[e].n_steps} steps")
-                trackers[e].record(mock_info)
-
-        # commit every env unconditionally — outcome does not matter
-        for e in range(N_ENVS):
-            if buffer.is_full():
-                break
-            buffer.commit(trackers[e])
-            collided_note = " [collided]" if trackers[e].collided else ""
-            print(f"  episode {total_episodes} env {e}{collided_note} stored "
-                  f"— {trackers[e].n_steps} steps  ({buffer.n_episodes}/{N_TARGET})")
-
-    print(f"\nBuffer full after {total_episodes} episodes.")
-
-    # ── inspect stacked output ────────────────────────────────────────────────
-    data = buffer.get()
-    print("\nStacked tensors:")
-    for k, v in data.items():
-        print(f"  {k:30s} {tuple(v.shape)}  dtype={v.dtype}")
-
-    summary = buffer.get_summary()
-    print("\nSummary:")
-    for k, v in summary.items():
-        print(f"  {k:30s} {v.tolist()}")
-
-    plot_episode_buffer(buffer, save_path="episode_buffer_plot.png")
-
-    # ── save / load round-trip demo ───────────────────────────────────────────
-    buffer.save("episode_buffer.pt")
-
-    restored = EpisodeBuffer.load("episode_buffer.pt")
-    assert restored.n_episodes == buffer.n_episodes
-    assert restored.target_n   == buffer.target_n
-    print("\nRound-trip OK — restored buffer has",
-          restored.n_episodes, "episodes")
-
-    # ── latex table demo ──────────────────────────────────────────────────────
-    latex = to_latex_table(buffer, caption="Formation control results", label="tab:formation")
-    print("\nLaTeX table:\n")
+    latex = to_latex_table(experiment_buffer, caption="Formation control results", label="tab:formation")
     print(latex)
-    with open("results_table.tex", "w") as f:
-        f.write(latex)
-    print("\nTable written to results_table.tex")
