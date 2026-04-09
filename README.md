@@ -123,6 +123,7 @@ uv sync
 The formation is trained in two steps, first the leader and then the followers.
 
 Run training from the `src/` directory. 
+
 Leader and Follower agents are trained using distinct, role-specific configuration files.
 
 ### Leader Training
@@ -141,7 +142,7 @@ python main.py \
 
 ### Followers Training
 
-To perform the training of the followers after training the leader several steps must be performed before running the command:
+To perform the training of the followers after training the leader, several steps must be performed before running the command:
 
 1. Go to the directory `src/experiment/RL_leader_and_PPO/` and in the following files:
    - [eval_coord_layer_test_env_data.py](src/experiment/RL_leader_and_PPO/eval_coord_layer_test_env_data.py) 
@@ -207,11 +208,12 @@ python main.py \
 
 
 If you want to evaluate the formation after you trained the leader and follower by yourself, severals steps must be performed.
-You must copy the following configs from the configs folder and paste them in the directory of the follower in the configs/eval folder:
-[text](src/configs/cloth_transport_genesis_params_follower_eval_diamond.yaml)
-[text](src/configs/cloth_transport_genesis_params_follower_eval_square.yaml) 
-[text](src/configs/cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml) 
-[text](src/configs/cloth_transport_rl_ppo_continuous_params_eval_square.yaml)
+
+You must copy the following configs from the configs folder and paste them in the directory of the follower in the `configs/eval` folder:
+[cloth_transport_genesis_params_follower_eval_diamond.yaml](src/configs/cloth_transport_genesis_params_follower_eval_diamond.yaml)
+[cloth_transport_genesis_params_follower_eval_square.yaml](src/configs/cloth_transport_genesis_params_follower_eval_square.yaml) 
+[cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml](src/configs/cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml) 
+[cloth_transport_rl_ppo_continuous_params_eval_square.yaml](src/configs/cloth_transport_rl_ppo_continuous_params_eval_square.yaml)
 
 To execute the desired formation just replace the name of the file in the parameters for the one of your choosing and add the directory of the followers:
 - --genesis_params
