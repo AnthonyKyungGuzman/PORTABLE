@@ -286,10 +286,6 @@ class RoverManager():
 
     
     def get_rovers_pos(self, to_tensor=False, mode='3d', env_idx=None):
-        # tracer_pos= [] 
-        # for agent_idx in range(self.info["num_tracers"]):
-        #     sphere_link_id = self.tracers[agent_idx].agent.get_link('sphere_sheet_holder_link')
-        #     tracer_pos.append(torch.tensor(self.tracers[agent_idx].agent.get_links_pos(links_idx_local=sphere_link_id.idx_local).cpu().squeeze().numpy(),device=gs.device, dtype=gs.tc_float))
         rover_pos= [] 
         for agent_idx in range(self.num_rovers):
             rover_pos.append(self.rovers[agent_idx].agent.get_pos())
@@ -328,10 +324,6 @@ class RoverManager():
         for agent_idx in range(self.num_rovers):
             linear_vel.append(transform_by_quat(self.rovers[agent_idx].agent.get_vel(), inv_base_quat[:,agent_idx,:]))
             angular_vel.append(self.rovers[agent_idx].agent.get_ang()) 
-           # angular_vel.append(transform_by_quat(self.rovers[agent_idx].agent.get_ang(), inv_base_quat[:,agent_idx,:])) 
-        # for agent_idx in range(self.num_rovers):
-        #     linear_vel.append(self.rovers[agent_idx].agent.get_vel())
-        #     angular_vel.append(self.rovers[agent_idx].agent.get_ang())
         vel = [linear_vel,angular_vel]
         if to_tensor:
             linear_vel = torch.stack(linear_vel, dim=0)

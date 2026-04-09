@@ -89,22 +89,6 @@ class ClothTransportEnv(GS_BaseEnv):
         
         self.scene.build(n_envs=self.num_envs) #env_spacing=(5,5)
 
-        # #Debug lines to see different environment areas
-        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[0],self.env_bounds[0],1],device=self.device), torch.tensor([self.env_bounds[0],self.env_bounds[1],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[0],self.env_bounds[1],1],device=self.device), torch.tensor([self.env_bounds[1],self.env_bounds[1],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[1],self.env_bounds[1],1],device=self.device), torch.tensor([self.env_bounds[1],self.env_bounds[0],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.env_bounds[1],self.env_bounds[0],1],device=self.device), torch.tensor([self.env_bounds[0],self.env_bounds[0],1],device=self.device), radius=0.02, color=(1,0,0,0.7))
-
-        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[0],1],device=self.device), torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[1],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[1],1],device=self.device), torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[1],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[1],1],device=self.device), torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[0],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.obs_env_bounds[1],self.obs_env_bounds[0],1],device=self.device), torch.tensor([self.obs_env_bounds[0],self.obs_env_bounds[0],1],device=self.device), radius=0.02, color=(0,1,0,0.7))
-
-        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[0],self.target_env_bounds[0],1],device=self.device), torch.tensor([self.target_env_bounds[0],self.target_env_bounds[1],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[0],self.target_env_bounds[1],1],device=self.device), torch.tensor([self.target_env_bounds[1],self.target_env_bounds[1],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[1],self.target_env_bounds[1],1],device=self.device), torch.tensor([self.target_env_bounds[1],self.target_env_bounds[0],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
-        # self.scene.draw_debug_line(torch.tensor([self.target_env_bounds[1],self.target_env_bounds[0],1],device=self.device), torch.tensor([self.target_env_bounds[0],self.target_env_bounds[0],1],device=self.device), radius=0.02, color=(0,0,1,0.7))
-
         self.extras = SN()
 
         # initialize buffers
@@ -132,11 +116,6 @@ class ClothTransportEnv(GS_BaseEnv):
             #self.reward_scales[name] = self.dt
             self.reward_functions[name] = getattr(self, "_reward_" + name)
             self.episode_sums[name] = torch.zeros((self.num_envs,self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
-
-        # self.init_rovers_relative_distance_buf = torch.zeros((self.num_envs,self.num_agents, self.num_agents), device=gs.device, dtype=gs.tc_float)
-        # self.reward_ovlp_distance = torch.zeros((self.num_envs, self.num_agents, self.num_agents), device=gs.device, dtype=gs.tc_float)
-        # self.reward_ovstrch_distance = torch.zeros((self.num_envs, self.num_agents, self.num_agents), device=gs.device, dtype=gs.tc_float)
-        # self.reward_scales = dict()
 
 
         # Collision setup
@@ -179,11 +158,6 @@ class ClothTransportEnv(GS_BaseEnv):
         if self.entities_cfg.cloth.visualize:  
             self.cloth.get_cloth_closest_particle_to_robot_sphere(self.rover_mngr)
             self.cloth.fix_cloth_particles(rover_mngr=self.rover_mngr)
-
-            # self.cloth_1.fix_particles(self.cloth_1.find_closest_particle((1, 1, 1.0)))
-            # self.cloth_1.fix_particles(self.cloth_1.find_closest_particle((3, 3, 1.0)))
-            # self.cloth_1.fix_particles(self.cloth_1.find_closest_particle((1, 3, 1.0)))
-            # self.cloth_1.fix_particles(self.cloth_1.find_closest_particle((3, 1, 1.0)))
 
         load_env_time = 1/(self.dt*10)
         for i in range(int(load_env_time)):
@@ -379,20 +353,6 @@ class ClothTransportEnv(GS_BaseEnv):
         self.target_reached_rl_env_idx[envs_idx] = False
         
 
-        # self.extras["episode"] = {}
-        # self.extras["episode"]["total_avg_return"] = (torch.mean(self.episode_return[envs_idx]).item()) #/ self.rl_cfg["max_steps_per_episode"])
-        # self.extras["episode"]["total_avg_per_agent_return"] = (torch.mean(self.episode_return_per_agent[envs_idx]).item()) #/ self.rl_cfg["max_steps_per_episode"])
-        # for key in self.episode_sums.keys():
-        #     self.extras["episode"]["total_avg_rew_" + key] = (
-        #         torch.mean(self.episode_sums[key][envs_idx]).item() #/ self.rl_cfg["max_steps_per_episode"]
-        #     )
-        #     self.episode_sums[key][envs_idx] = 0.0
-
-        # self.reward_ovlp_distance[envs_idx] = self.rover_mngr.get_rover_2_rover_distance(env_idx=envs_idx, mode='2d') - self.reward_cfg["delta"]["ovlp"]
-        # self.reward_ovstrch_distance[envs_idx] = self.rover_mngr.get_rover_2_rover_distance(env_idx=envs_idx, mode='2d') + self.reward_cfg["delta"]["ovstrch"]   
-
-        # self.init_rovers_relative_distance_buf[envs_idx] = self.rover_mngr.get_rover_2_rover_distance(env_idx=envs_idx, mode='2d')
-
     def step_non_rl(self):
         rovers_vel = torch.zeros((self.num_envs, self.num_agents, self.num_actions), device=self.device)
         rl_vel = torch.zeros((self.num_envs, self.num_rl_agents, self.num_actions), device=self.device)
@@ -472,9 +432,7 @@ class ClothTransportEnv(GS_BaseEnv):
             
             if torch.all(reset_envs_idx):
                 break
-        
-        # final_states = self._get_states()
-        
+                
         # Update cumulative episode returns for logging
         self.episode_return_per_agent += total_reward
         self.episode_return += torch.sum(torch.sum(total_reward,dim=-1),dim=-1)
@@ -540,9 +498,6 @@ class ClothTransportEnv(GS_BaseEnv):
     def get_extras(self):
         return self.extras
     
-    def get_rewards(self):
-        return -self._reward_neighbor().squeeze(-1), -self._reward_target().squeeze(-1), -self._reward_obstacles().squeeze(-1)
-
     def _add_scene_entities(self):
         # add plane
         self.scene.add_entity(gs.morphs.Plane())
@@ -583,19 +538,6 @@ class ClothTransportEnv(GS_BaseEnv):
                                        rl_ids=self.rl_agent_id,
                                        obs_radius=self.MAX_OBSTACLE_RADIUS)
         
-        # self.cloth_1 = self.scene.add_entity(
-        #                             material=gs.materials.PBD.Cloth(),
-        #                             morph=gs.morphs.Mesh(
-        #                                 file='meshes/cloth.obj',
-        #                                 scale=2.0,
-        #                                 pos=(2, 2, 0.5),
-        #                                 euler=(0.0, 0, 0.0),
-        #                             ),
-        #                             surface=gs.surfaces.Default(
-        #                                 color=(0.2, 0.4, 0.8, 1.0),
-        #                                 vis_mode='visual',
-        #                             )
-        #                     )
         
     def _add_camera(self):
         if self.env_cfg.show_viewer:
@@ -625,11 +567,7 @@ class ClothTransportEnv(GS_BaseEnv):
                     "record": self.entities_cfg.camera.record,
                     "filename": self.entities_cfg.camera.filename+str(i)+".mp4"
                 }
-        # self.env_info["entities"]["tracer_manager"] = {}
-        # self.env_info["entities"]["tracer_manager"]["info"] = self.rover_mngr.info
-        # for i in range(self.num_agents):
-        #     tracer_str = "tracer_"+str(i)
-        #     self.env_info["entities"]["tracer_manager"][tracer_str] = self.rover_mngr.tracers[i].info
+        
         return self.env_info
     
 
@@ -701,10 +639,7 @@ class ClothTransportEnv(GS_BaseEnv):
             self.obstacle_pos[envs_ids, obs_idx, 2] = self.OBSTACLE_Z_INIT_VALUE
 
             if torch.all(~total_safe_mask):
-                self.logger.warning(f"{WARNING_STR}: Could not place {obs_idx} obstacle in all environments")
-    
-        # self.obstacle_pos[1,0] = torch.tensor((-3,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)     
-        # self.obstacle_pos[0,0] = torch.tensor((3,H_y-ROVER_BASE.OBSTACLE_KEEP_OUT_RADIUS, self.OBSTACLE_Z_INIT_VALUE), device=self.device)     
+                self.logger.warning(f"{WARNING_STR}: Could not place {obs_idx} obstacle in all environments")  
 
     def _handle_stategic_placement(self, envs_ids, num_resample, init):
         if self.mode != 'eval' or torch.randint(0, 2, (1,)).item() == 0:
@@ -715,13 +650,8 @@ class ClothTransportEnv(GS_BaseEnv):
         else:
             rovers_pos = self.rover_mngr.positions.squeeze(1) if init else self.rover_mngr.get_rovers_pos(to_tensor=True, mode='3d', env_idx=envs_ids).squeeze(1)
         
-        # is_inside_x = (rovers_pos[..., 0] > self.env_bounds[0]) | (rovers_pos[..., 0] < self.env_bounds[1])
-        # is_inside_y = (rovers_pos[..., 1] > self.env_bounds[0]) | (rovers_pos[..., 1] < self.env_bounds[1])
-        # agent_inside_env_bounds = is_inside_x | is_inside_y
-
         direction_to_target_vector = self.target_pos[envs_ids, :2] - rovers_pos[..., :2]
 
-        # if agent_inside_env_bounds:
             # Moves virtually rover pos to the env bounds limits so that the obstacles does not appear inside the env bounds
         b_min = self.env_bounds[0] 
         b_max = self.env_bounds[1]
@@ -804,8 +734,6 @@ class ClothTransportEnv(GS_BaseEnv):
 
     def _update_target_position(self):
         if self.env_cfg.show_viewer:
-            # if self.mode == 'eval':
-            #     self.target_pos = self.target_pos + self.target_pos*self.dt*0.03 #move target in eval to show that the rovers are following it, this is not used for training    
             self.target.set_pos(self.target_pos, zero_velocity=True)
 
 
@@ -1022,20 +950,7 @@ class ClothTransportEnv(GS_BaseEnv):
         leader_distance[:,self.env_cfg.entities.rovers.leader_id,:] = target_distance[:,self.env_cfg.entities.rovers.leader_id,:] 
         leader_angle[:,self.env_cfg.entities.rovers.leader_id,:] = target_angle[:,self.env_cfg.entities.rovers.leader_id,:] 
 
-   
-        # states =torch.cat((rovers_vel,
-        #                    target_distance,
-        #                    target_angle,
-        #                    neighbor_distance,
-        #                    neighbor_angle,
-        #                    neighbor_detected,
-        #                    obstacle_distance,
-        #                    obstacle_angle,
-        #                    obstacle_detected,
-        #                    formation_center_distance,
-        #                    formation_center_angle),
-        #            dim=-1
-        #         )
+
         
         states =torch.cat((rovers_vel,
                            leader_distance,
@@ -1052,82 +967,6 @@ class ClothTransportEnv(GS_BaseEnv):
                 )
        
         return states
-    # def _get_states(self):
-    #     '''
-    #         x = [pos, vel, goal(distance, angle), obstacles(distance,angle, detected), neigh_pos (closest distance, angle, detected)]
-    #     '''
-    #     # pos (x.y)
-    #     rovers_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
-    #     # vel (x,y,w)
-    #     rovers_vel = self.rover_mngr.get_rovers_vel(to_tensor=True, mode='2d')
-    #     # goal (distance, angle)
-    #     target_distance = self._get_rover_2_feature_distance(self.target_pos, mode='2d')
-    #     target_in_distance_idx = (target_distance <= self.init_goal_distance_buf)
-    #     target_distance[target_in_distance_idx] /= self.init_goal_distance_buf[target_in_distance_idx]
-    #     target_distance[~target_in_distance_idx] = 1.0 
-    #     target_angle = self._get_angle_to_feature(self.target_pos)/torch.pi
-
-    #     # Obstacles (distance. angle. detection)
-    #     if not self.obstacles_enabled:
-    #         obstacle_distance = torch.ones((self.num_envs, self.num_agents,1), device=gs.device, dtype=gs.tc_float)
-    #         obstacle_angle = torch.zeros((self.num_envs, self.num_agents, 1), device=gs.device, dtype=gs.tc_float)
-    #         obstacle_detected = torch.zeros((self.num_envs, self.num_agents, 1), device=gs.device, dtype=gs.tc_float)
-    #     else:
-    #         obstacles_distances = self._get_rover_2_feature_distance(self.obstacle_pos, mode='2d',use_radii=True, radii=self.obstacle_radii,use_only_feature_radii=True)
-    #         obstacles_angles = self._get_angle_to_feature(self.obstacle_pos)/torch.pi
-    #         obstacle_detected = torch.zeros((self.num_envs, self.num_agents, 1), device=gs.device, dtype=gs.tc_float)
-
-    #         _, obstacles_min_distances_idx = torch.min(obstacles_distances, dim=2)
-
-    #         index_prepared = obstacles_min_distances_idx.unsqueeze(2)
-    #         obstacle_distance = torch.gather(input=obstacles_distances, dim=2, index=index_prepared)
-    #         obstacle_angle = torch.gather(input=obstacles_angles, dim=2, index=index_prepared)
-    #         init_obstacle_distance = torch.gather(input=self.init_obstacles_distance_buf, dim=2, index=index_prepared)
-
-    #         obstacles_idx = (obstacle_distance  <= self.reward_cfg["distances"]["obs"])
-
-    #         obstacle_distance[obstacles_idx] /= init_obstacle_distance[obstacles_idx] 
-
-    #         obstacle_distance[~obstacles_idx] = 1.0
-    #         obstacle_angle[~obstacles_idx] = 0.0
-    #         obstacle_detected[obstacles_idx] = 1         
-
-    #     # Neighbor (distance, angle, detection)
-    #     rovers_distances = self.rover_mngr.get_rover_2_rover_distance(mode='2d')
-    #     _, rovers_min_distances_idx = torch.min(rovers_distances, dim=2)
-
-    #     rovers_index_prepared = rovers_min_distances_idx.unsqueeze(2)
-    #     rovers_neigh_distances = torch.gather(input=rovers_distances, dim=2, index=rovers_index_prepared)
-
-    #     tracers_comm_idx = (rovers_neigh_distances <=  self.rl_cfg.communication_radius)
-    #     rovers_neigh_distances[tracers_comm_idx] /= self.rl_cfg.communication_radius
-    #     rovers_neigh_distances[~tracers_comm_idx] = 1.0
-    #     rovers_pos_clone = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')
-    #     rovers_index_prepared_angle = rovers_index_prepared.repeat(1,1,2)
-    #     rovers_neigh_pos = torch.gather(input=rovers_pos_clone, dim=1, index=rovers_index_prepared_angle)
-
-    #     rovers_neigh_angle = self._get_angle_to_feature(rovers_neigh_pos)
-    #     rovers_neigh_angle = torch.gather(input=rovers_neigh_angle, dim=2, index=rovers_index_prepared)
-    #     rovers_neigh_angle[tracers_comm_idx] /= torch.pi
-    #     rovers_neigh_angle[~tracers_comm_idx] = 0.0
-
-    #     rovers_neigh_detected = torch.zeros((self.num_envs, self.num_agents,1), device=gs.device, dtype=gs.tc_float)
-    #     rovers_neigh_detected[tracers_comm_idx] = 1.0
-
-
-    #     states =torch.cat((rovers_pos,
-    #                        rovers_vel,
-    #                        target_distance,
-    #                        target_angle,
-    #                        obstacle_distance,
-    #                        obstacle_angle,
-    #                        obstacle_detected,
-    #                        rovers_neigh_distances,
-    #                        rovers_neigh_angle,
-    #                        rovers_neigh_detected),
-    #                dim=-1
-    #             )
-    #     return states
         
     def _get_non_rl_states(self):
         rovers_pos = self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d')[:,self.non_rl_agent_id,:]
@@ -1144,31 +983,10 @@ class ClothTransportEnv(GS_BaseEnv):
         target_reached_idx = (target_distance < self.reward_cfg.distances.goal)
 
         target_reached_envs_idx = torch.any(torch.any(target_reached_idx,dim=-1),dim=-1)
-
-        # if self.num_rl_agents == 1 and self.num_agents == 1:         
-        #     target_reached_envs_idx = torch.any(torch.any(target_reached_idx,dim=-1),dim=-1)
-
-        # else:
-        #     target_distance_non_rl_agents = target_distance[:,self.non_rl_agent_id,:]
-        #     target_distance_rl_agents = target_distance[:,self.rl_agent_id,:] - self.init_distance_to_leader_buf[:,self.rl_agent_id,:] # we add the initial distance to the leader for the rl agents because we want to give them the reward of reaching the target when they reach the formation center, this is because in the formation control task, the target is the formation center
-
-        #     target_reached_non_rl_idx = (target_distance_non_rl_agents < self.reward_cfg.distances.goal) 
-        #     target_reached_non_rl_envs_idx = torch.any(torch.any(target_reached_non_rl_idx,dim=-1),dim=-1)
-
-        #     target_reached_rl_idx = (target_distance_rl_agents < self.reward_cfg.distances.goal) 
-        #     target_reached_rl_envs_idx = torch.any(torch.any(target_reached_rl_idx,dim=-1),dim=-1) # TODO: change this for rl agents > 1, it should be torch.all
-
-        #     target_reached_envs_idx = (target_reached_non_rl_envs_idx & target_reached_rl_envs_idx)
-
-        #     self.target_reached_rl_env_idx = target_reached_rl_envs_idx
-        #     self.target_reached_non_rl_envs_idx = target_reached_non_rl_envs_idx
-           
+          
 
         return target_distance, target_distance_idx, target_reached_idx, target_reached_envs_idx
 
-    
-    def _agent_target_masks(self): # returns the mask to the target of non rl agents, and rl agents 
-        return self.target_reached_rl_env_idx, self.target_reached_non_rl_envs_idx
 
     #-------------------- Reward functions --------------------#
 
@@ -1179,17 +997,7 @@ class ClothTransportEnv(GS_BaseEnv):
             reward += rew
             self.episode_sums[name] += rew
 
-        # reward_neighbor = self._reward_neighbor()
-        # reward_target = self._reward_target()
-        # reward_obstacle = self._reward_obstacles()
-
         return reward
-
-    def _reward_neighbor(self):
-        reward_neigh_collision = self._reward_neighbor_collision()
-        # reward_neigh_formation = self._reward_neighbor_formation()
-
-        return reward_neigh_collision #+ reward_neigh_formation
 
     def _reward_obstacles(self):
         obstacle_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
@@ -1223,11 +1031,6 @@ class ClothTransportEnv(GS_BaseEnv):
         diff_distance = self.previous_goal_distance[:,self.rl_agent_id,:] - target_distance[:,self.rl_agent_id,:] 
 
         reward_in_target_distance = self.reward_cfg.weights.goal*diff_distance
-
-        # if self.num_agents > 1 and self.num_rl_agents == 1 or self.rl_cfg.has_rl_leader:
-        #     is_rl_reached_target, is_non_rl_reached_target = self._agent_target_masks()
-        #     rl_not_reached_target = (is_non_rl_reached_target & ~is_rl_reached_target)
-        #     target_reward[rl_not_reached_target] -= self.reward_cfg.weights.non_rl_reach_goal
 
         target_reward[~target_reached_idx[:,self.rl_agent_id,:]] = reward_in_target_distance[~target_reached_idx[:,self.rl_agent_id,:]]
         target_reward[~target_reached_idx[:,self.rl_agent_id,:]] -= self.reward_cfg.weights.time_penalty
@@ -1306,20 +1109,6 @@ class ClothTransportEnv(GS_BaseEnv):
 
         return formation_reward
 
-        # neighbor_formation_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
-
-        # rovers_distances = self.rover_mngr.get_rover_2_rover_distance(mode='2d')
-
-        # ovlp_idx = (rovers_distances < self.reward_ovlp_distance) & (rovers_distances > self.reward_cfg.distances.safe)
-        # ovlp_idx = torch.any(ovlp_idx, dim=-1, keepdim=True)
-
-        # ovstrch_idx = (self.reward_ovstrch_distance < rovers_distances)
-        # ovstrch_idx = torch.any(ovstrch_idx, dim=-1, keepdim=True)
-
-        # neighbor_formation_reward[ovlp_idx] = self.reward_cfg.weights.ovlp
-        # neighbor_formation_reward[ovstrch_idx] = self.reward_cfg.weights.ovstrch
-
-        # return neighbor_formation_reward  
 
     def _reward_leader_angle(self):
         leader_follower_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
@@ -1359,7 +1148,6 @@ class ClothTransportEnv(GS_BaseEnv):
     def _reward_smooth_navigation(self):
         smooth_navigation_reward = torch.zeros((self.num_envs, self.num_rl_agents,1), device=gs.device, dtype=gs.tc_float)
 
-        # smooth_navigation_reward[:,self.rl_agent_id,:] = -self.reward_cfg.weights.smooth_nav*torch.sum(torch.abs(self.current_actions - self.prev_actions), dim=-1, keepdim=True)
         smooth_navigation_reward[:,self.rl_term_accessor_id,:] = -self.reward_cfg.weights.smooth_nav*torch.linalg.norm(self.current_actions[:,self.rl_agent_id,:] - self.prev_actions[:,self.rl_agent_id,:] , dim=-1, keepdim=True)
 
         return smooth_navigation_reward
