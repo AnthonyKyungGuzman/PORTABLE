@@ -148,7 +148,8 @@ To perform the training of the followers after training the leader several steps
    - [eval_coord_layer_test_env.py](src/experiment/RL_leader_and_PPO/eval_coord_layer_test_env.py) 
    - [eval_w_coord_layer.py](src/experiment/RL_leader_and_PPO/eval_w_coord_layer.py) 
    - [train_w_coord_layer.py](src/experiment/RL_leader_and_PPO/train_w_coord_layer.py)
-   Change the following parameter files that correspond to the leader and the leader directory: 
+
+  Change the following parameter files that correspond to the leader and the leader directory: 
    ```bash
       args.genesis_params = "cloth_transport_genesis_params.yaml"
       args.rl_params = "cloth_transport_rl_ppo_continuous_params.yaml"
