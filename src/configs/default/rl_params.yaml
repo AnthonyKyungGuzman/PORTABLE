@@ -1,6 +1,5 @@
-#TODO: update paramaters according to the new framework
 rl:
-  algorithm: "SAC" #"PI_MARL_SAC"
+  algorithm: "PPO" 
   train_func: "DefaultTrain"
   eval_func: "DefaultEval"
 

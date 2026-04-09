@@ -1,7 +1,7 @@
 
 genesis:
-  env_name: "TestEnv" #"ClothTransport"
-
+  env_name: "TestEnv" 
+  
   #Init params
   seed: 993064
   precision: '32'

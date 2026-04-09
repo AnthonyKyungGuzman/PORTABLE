@@ -25,32 +25,7 @@ class ClothManager():
         
         if display:
             self.cloth_entity = scene.add_entity(   material=gs.materials.PBD.Cloth(rho=1),
-                                                    # material=gs.materials.PBD.Cloth(rho=self.info.rho,
-                                                    #                              static_friction=0.08,
-                                                    #                              kinetic_friction=0.1,
-                                                    #                              stretch_compliance=0.01,
-                                                    #                              bending_compliance=0.01,
-                                                    #                              stretch_relaxation= 1,
-                                                    #                              bending_relaxation=0.9,
-                                                    #                              air_resistance=0), #,bending_compliance=5,,stretch_relaxation= 0.1,stretch_compliance=0.1  
-
-
-                                                    # rho=self.info.rho,
-                                                                                    
-                                                    #                                 static_friction=0,
-
-                                                    #                                 kinetic_friction=0,
-
-                                                    #                                 stretch_compliance=0,
-
-                                                    #                                 bending_compliance=0.0,
-
-                                                    #                                 stretch_relaxation=0.5,
-
-                                                    #                                 bending_relaxation=0.3,
-
-                                                    #                                 air_resistance=0
-
+                                                   
                                                 
                                                         morph=gs.morphs.Mesh(
                                                             file='meshes/cloth.obj',
@@ -63,58 +38,7 @@ class ClothManager():
                                                                 vis_mode='visual',
                                                                 )
                                                         )
-            # self.cloth_entity = scene.add_entity(material=gs.materials.PBD.Cloth(rho=5,                                                                        
-            #                                                                      static_friction=0.08,
-            #                                                                      kinetic_friction=0.1,
-            #                                                                      stretch_compliance=0.01,
-            #                                                                      bending_compliance=0.01,
-            #                                                                      stretch_relaxation= 1,
-            #                                                                      bending_relaxation=1,
-            #                                                                      air_resistance=0),
-            #                                             morph=gs.morphs.Mesh(
-            #                                                 file='meshes/cloth.obj',
-            #                                                 scale=self.info['scale'],
-            #                                                 pos= self.info['position'],
-            #                                                 euler=(0.0, 0.0, 0.0),
-            #                                             ),
-            #                                             surface=gs.surfaces.Default(
-            #                                                     color=(0.1725, 0.3725, 0.2039, 1.0),
-            #                                                     vis_mode='visual',
-            #                                                     )
-            #                                             )
-
-            #good params 
-            # rho=5, #self.info['rho'],
-            #  static_friction=0.08,
-            #  kinetic_friction=0.1,
-            #  stretch_compliance=0.01,
-            #  bending_compliance=0.01,
-            #  stretch_relaxation= 1,
-            #  bending_relaxation=0.9,
-            #  air_resistance=0),
-            
-    #          rho: float, optional
-    #     The density of the cloth. Default is 4.0.
-    #     Note that this is kg/m^2, not kg/m^3, as cloth is a 2D material, so the entity mass will be calculated as rho * surface_area.
-    # static_friction: float, optional
-    #     Static friction coefficient. Represents the resistance to the start of sliding motion between two contacting particles.
-    #     In collision resolution, it determines how much tangential force can be applied before sliding begins. Default is 0.15.
-    # kinetic_friction: float, optional
-    #     Kinetic (Dynamic) Friction Coefficient. Represents the resistance during sliding motion between two contacting particles.
-    #     Applied when particles are already sliding; limits the tangential force to simulate energy loss due to friction. Default is 0.0.
-    # stretch_compliance: float, optional
-    #     The stretch compliance (m/N). Controls the softness of the stretch constraint between particles.
-    #     Low values correspond to very stiff; enforces near-constant distance. High values correspond to softer response; more stretch allowed. Default is 0.0.
-    # bending_compliance: float, optional
-    #     The bending compliance (rad/N). Controls how easily the material bends (e.g., at the fold of a cloth or edge of a soft body).
-    #     Appears in inner edge constraints, determining how strongly the shape resists changes in angle. Default is 0.0.
-    # stretch_relaxation: float, optional
-    #     The stretch relaxation of the cloth. Smaller value weakens the stretch constraint. Default is 0.3.
-    # bending_relaxation: float, optional
-    #     The bending relaxation of the cloth. Smaller value weakens the bending constraint. Default is 0.1.
-    # air_resistance: float, optional
-    #     The air resistance of the cloth. Damping force due to air drag. Default is 1e-3.
-
+          
             
     def fix_cloth_to_rovers(self, rover_mngr): #genesis sim not working as it should
         for agent_idx in range(rover_mngr.get_rovers_num()):
@@ -138,9 +62,6 @@ class ClothManager():
 
     def move_particles(self, rover_mngr, envs_idx=None):
         self.corner_particle_pos = rover_mngr.get_rovers_sphere_pos(to_tensor=True, env_idx=envs_idx)
-
-        # if envs_idx != None:
-        #     self.info['corner_particle_pos'] = self.info['corner_particle_pos'][envs_idx] 
         
         for agent_idx in range(rover_mngr.get_rovers_num()):
             pos = self.corner_particle_pos[:,agent_idx,:]
@@ -148,11 +69,6 @@ class ClothManager():
                 pos = self.corner_particle_pos[:,agent_idx,:].unsqueeze(0)
             self.cloth_entity.set_particles_pos(pos,particles_idx_local=self.closest_particle_idx[agent_idx], envs_idx=envs_idx)
 
-        # if init:
-        #     max_vel = 1    
-        #     particles_vel = self.cloth_entity.get_particles_vel()
-        #     particles_vel_clamped = torch.clamp(particles_vel, min=-max_vel, max=max_vel)
-        #     self.cloth_entity.set_particles_vel(particles_vel_clamped)
 
     def update_motion(self, rover_mngr, envs_idx=None):
         self.release_cloth_particles(rover_mngr=rover_mngr, envs_idx=envs_idx)

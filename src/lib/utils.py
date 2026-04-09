@@ -13,10 +13,6 @@ def get_agent_class(params, logger):
     
     logger.info(f"Getting agent: {agent_name}")
 
-    # agent = AGENT_REGISTRY[agent_name](params, logger)
-
-    # logger.info(f"Agent {agent_name} initialized successfully {SUCCESS_STR}")
-    
     return AGENT_REGISTRY.get(agent_name)
 
 def get_env_class(params, logger):

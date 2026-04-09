@@ -167,8 +167,7 @@ def default_train_agent(agent,
             # Compute returns
             agent.compute_returns(follower_tuple.next_states)
         
-        train_env.curriculum_learning_update()
-
+        
         # Update policy
         agent.update()
 
@@ -218,7 +217,6 @@ def default_train_agent(agent,
         if train_clock.get('frame') % params.rl_params.evaluation_interval == 0:
             agents = (agent, leader_agent)
             eval_agent(agents, eval_func, eval_env, eval_ma_tracker, eval_clock, params, logger, wandb_session,TRAINING_STR)
-            eval_env.curriculum_learning_update()
             
     
     agent.save()

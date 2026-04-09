@@ -48,21 +48,35 @@
 
 
   <!-- Kobuki -->
+    <link name="base_footprint"/>
+    <!-- Base link is set at the bottom of the base mould.    -->
+    <!-- This is done to be compatible with the way base link -->
+    <!-- was configured for turtlebot 1. Refer to.            -->
+    <!-- https://github.com/turtlebot/turtlebot/issues/40     -->
 
+    <!-- To put the base link at the more oft used wheel.     -->
+    <!-- axis, set the z-distance from the base_footprint     -->
+    <!-- to 0.352.                                            -->
+
+    <joint name="base_joint" type="fixed">
+      <origin xyz="0 0 0.0102" rpy="0 0 0" />
+      <parent link="base_footprint"/>
+      <child link="base_link" />
+    </joint>
 
     <link name="base_link">
       <visual>
         <geometry>
           <cylinder length="0.10938" radius="0.178"/>
         </geometry>
-        <origin xyz="0.001 0 0.06219" rpy="0 0 0"/>
+        <origin xyz="0.001 0 0.05199" rpy="0 0 0"/>
         <material name="black"/>
       </visual>
       <collision name="base">
         <geometry>
           <cylinder length="0.10938" radius="0.178"/>
         </geometry>
-        <origin xyz="0.0 0 0.06969" rpy="0 0 0"/>
+        <origin xyz="0.0 0 0.05949" rpy="0 0 0"/>
       </collision>
       <inertial>
         <!-- COM experimentally determined -->
@@ -183,22 +197,22 @@
 
   <link name="stick_sheet_holder_link">
     <inertial>
-      <mass value="1"/>
+      <mass value="0.02"/>
       <origin xyz="0 0 0"/>
        <!-- Solid cylinder, m=1 kg, r=0.036, h=0.04653 (axis = Z)  -->
       <inertia ixx="0.14583" ixy="0" ixz="0" iyy="0.14583" iyz="0" izz="0.125"/>
     </inertial>
     <visual>
       <geometry>
-        <cylinder length="1.0" radius="0.05"/>
+        <cylinder length="1.0" radius="0.02"/>
       </geometry>
       <origin xyz="0 0 0" rpy="0 0 0"/>
-      <material name="grey"/>
+      <material name="green"/>
     </visual>
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <geometry>
-        <cylinder length="1.0" radius="0.05"/>
+        <cylinder length="1.0" radius="0.02"/>
       </geometry>
     </collision>
   </link>
@@ -211,22 +225,22 @@
 
    <link name="sphere_sheet_holder_link">
     <inertial>
-      <mass value="1"/>
+      <mass value="0.02"/>
       <origin xyz="0 0 0"/>
         <!-- Solid cylinder, m=1 kg, r=0.036, h=0.04653 (axis = Z)  -->
       <inertia ixx="0.00196" ixy="0" ixz="0" iyy="0.00196" iyz="0" izz="0.00196"/>
     </inertial>
     <visual>
       <geometry>
-        <sphere radius="0.07"/>
+        <sphere radius="0.05"/>
       </geometry>
       <origin xyz="0 0 0" rpy="0 0 0"/>
-      <material name="grey"/>
+      <material name="green"/>
     </visual>
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <geometry>
-        <sphere radius="0.07"/>
+        <sphere radius="0.05"/>
       </geometry>
     </collision>
   </link>

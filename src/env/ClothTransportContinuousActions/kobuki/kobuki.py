@@ -11,7 +11,9 @@ kobuki_urdf_files = {
     "standard": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki.urdf",
     "no_dae": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki_wo_dae.urdf",
     "no_dae_no_sensors": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints.urdf", # kobuki_wo_dae_wo_sensors_joints_wo_base_footprint.urdf" #/
-    "no_dae_no_sensors_rl": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints_rl.urdf"
+    "no_dae_no_sensors_rl": "env/ClothTransportContinuousActions/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints_rl.urdf",
+    "no_dae_no_sensors_leader": "env/ClothTransportContinuousActionsTest/kobuki/urdf/kobuki_wo_dae_wo_sensors_joints_leader.urdf"
+
     }
 
 class KobukiBase():
@@ -52,12 +54,7 @@ class KobukiBase():
         
         discrete_actions_torch = self.DISCRETE_ACTIONS_TORCH.to(actions.device)
         return discrete_actions_torch[torch.argmax(actions, dim=1)]      
-        
-        # return torch.tensor(self.DISCRETE_ACTIONS, device=actions.device)
-        # linear_vel = torch.tensor(self.LINEAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, :len(self.LINEAR_VEL_DISCRETE_ACTIONS)], dim=1)]
-        # angular_vel = torch.tensor(self.ANGULAR_VEL_DISCRETE_ACTIONS, device=actions.device)[torch.argmax(actions[:, len(self.LINEAR_VEL_DISCRETE_ACTIONS):], dim=1)]
-        # return torch.stack([linear_vel, angular_vel], dim=-1)
-
+       
     @classmethod
     def map_tanh_to_discrete_action(self, actions):
         '''
@@ -68,7 +65,7 @@ class KobukiBase():
         discrete_actions = torch.round(discrete_actions).long()
         discrete_actions = F.one_hot(discrete_actions, 15).float()
         
-        return discrete_actions #torch.tensor(discrete_actions, device=actions.device)
+        return discrete_actions 
     
     @classmethod
     def normalize_action_range(self, actions):
@@ -79,7 +76,6 @@ class KobukiBase():
         actions[:, 0] = (actions[:,0] + 1) / 2
         actions[:, 0] = torch.clamp(actions[:,0], 0.0, self.MAX_LINEAR_VEL)
 
-        # actions[:, 1] = torch.clamp(actions[:,1], -0.5, 0.5)
         return actions
 
 
@@ -90,7 +86,15 @@ class Kobuki(KobukiBase):
     def __init__(self, scene, position=(0.0, 0.0, KobukiBase.Z_INITIAL_VALUE), type='standard'):
         self.info = SN()
         self.position = position
-        kobiki_URDF = kobuki_urdf_files['no_dae_no_sensors_rl'] if type == 'rl' else kobuki_urdf_files['no_dae_no_sensors']
+        kobiki_URDF =  None
+        match type:
+            case 'rl':
+                kobiki_URDF = kobuki_urdf_files['no_dae_no_sensors_rl']
+            case 'leader':
+                kobiki_URDF = kobuki_urdf_files['no_dae_no_sensors_leader']  
+            case 'standard'| _:  
+                kobiki_URDF =  kobuki_urdf_files['no_dae_no_sensors'] 
+
         self.agent = scene.add_entity(gs.morphs.URDF(file=kobiki_URDF,
                                                      links_to_keep=['sphere_sheet_holder_link'],
                                                      pos   = position,

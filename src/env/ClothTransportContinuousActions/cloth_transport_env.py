@@ -79,7 +79,6 @@ class ClothTransportEnv(GS_BaseEnv):
         self.target_pos = torch.zeros((self.num_envs, 3), device=gs.device, dtype=gs.tc_float).contiguous()
         self.GOAL_RADII = torch.full((self.num_envs,1),self.GOAL_RADIUS,device=gs.device,dtype=gs.tc_float)
 
-        self.curriculum_learning_update(init=True)
         self._resample_target(torch.arange(self.num_envs,device=gs.device))
         self._resample_obstacles(torch.arange(self.num_envs,device=gs.device), init=True)     
 
@@ -310,33 +309,13 @@ class ClothTransportEnv(GS_BaseEnv):
             ]
         self.target_env_bounds = target_env_bounds # Adding a small margin to ensure goals are not placed on the boundary and away from the obstacles that are on the boundaries
 
-    def curriculum_learning_update(self, init=False):
-        if not getattr(self.rl_cfg, "curriculum_learning", False):
-            self.is_curriculum_learning = True # Default to full difficulty if CL is off
-            return
-        
-        if init:
-            total_iters = {'train': self.rl_cfg.total_frames, 
-                           'eval': int(self.rl_cfg.total_frames/self.rl_cfg.evaluation_interval)}
-            self.learning_iteration = 0
-            self.total_iters = total_iters[self.mode]
-            self.is_curriculum_learning = False
-            self.curriculm_learning_ratio = 3
-            self.curriculum_learning_starting_iteration = int(self.total_iters/self.curriculm_learning_ratio)
-            return  
-
-        self.learning_iteration += 1
-        self.is_curriculum_learning = self.learning_iteration >= self.curriculum_learning_starting_iteration
-
-
     def reset(self):
         self._reset_idx(torch.arange(self.num_envs, device=gs.device))
         if self.mode == 'eval':
             self.trajectory_recorder.clear_data()
             self.trajectory_recorder.set_goal_position(self.target_pos[..., :2])
 
-            not_set_obstacles = self.rl_cfg.curriculum_learning and not self.is_curriculum_learning
-            if not not_set_obstacles:
+            if self.obstacles_enabled :
                 self.trajectory_recorder.set_obstacles(obstacle_pos=self.obstacle_pos[...,:2],obstacle_radii=self.obstacle_radii)
 
             self.trajectory_recorder.record_step(current_rover_positions=self.rover_mngr.get_rovers_pos(to_tensor=True, mode='2d'))
@@ -669,13 +648,7 @@ class ClothTransportEnv(GS_BaseEnv):
             self.obstacle_radii = (torch.rand(1, self.num_obstacles, device=gs.device, dtype=gs.tc_float) * rand_range + min_obs_r).repeat(self.num_envs,1).contiguous()
             self.obstacle_pos = torch.zeros((self.num_envs, self.num_obstacles, 3), device=gs.device, dtype=gs.tc_float).contiguous()
 
-        should_hide_obstacles = self.rl_cfg.curriculum_learning and not self.is_curriculum_learning
-        if should_hide_obstacles:
-            # Off-map displacement (e.g., 100 meters away)
-            self.obstacle_pos[envs_ids, :, :2] = 100.0 
-            self.obstacle_pos[envs_ids, :, 2] = self.OBSTACLE_Z_INIT_VALUE
-            return 
-
+  
         num_resample = envs_ids.numel()
         K = 15  # Oversampling factor: How many candidates to check per obstacle
         
