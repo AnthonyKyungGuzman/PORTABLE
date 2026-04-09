@@ -1,0 +1,54 @@
+{
+  "os":  "Linux-6.17.0-14-generic-x86_64-with-glibc2.39",
+  "python":  "CPython 3.12.7",
+  "startedAt":  "2026-04-09T16:57:08.628973Z",
+  "args":  [
+    "--exp_name",
+    "cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs",
+    "--genesis_log_level",
+    "WARNING",
+    "--genesis_vis",
+    "false",
+    "--genesis_params",
+    "cloth_transport_genesis_params_follower_train.yaml",
+    "--rl_params",
+    "cloth_transport_rl_ppo_continuous_params_follower_train.yaml",
+    "--use_wandb",
+    "true"
+  ],
+  "program":  "/home/anthony/research/DO/PORTABLE_ws/PORTABLE/src/main.py",
+  "codePath":  "src/main.py",
+  "codePathLocal":  "main.py",
+  "git":  {
+    "remote":  "git@github.com:AnthonyKyungGuzman/PORTABLE.git",
+    "commit":  "e256258f937e87f2b16be0ad69e35cd9033ef79a"
+  },
+  "email":  "kyung.guzman@gmail.com",
+  "root":  "logs/2026_04_09_185707-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs",
+  "host":  "unizar",
+  "executable":  "/home/anthony/research/DO/PORTABLE_ws/PORTABLE/.venv/bin/python",
+  "cpu_count":  24,
+  "cpu_count_logical":  24,
+  "gpu":  "NVIDIA GeForce RTX 5090",
+  "gpu_count":  1,
+  "disk":  {
+    "/":  {
+      "total":  "1966736678912",
+      "used":  "224336916480"
+    }
+  },
+  "memory":  {
+    "total":  "66732601344"
+  },
+  "gpu_nvidia":  [
+    {
+      "name":  "NVIDIA GeForce RTX 5090",
+      "memoryTotal":  "34190917632",
+      "cudaCores":  21760,
+      "architecture":  "Blackwell",
+      "uuid":  "GPU-5bdd2040-398d-e53c-ad6f-aaa608f417e4"
+    }
+  ],
+  "cudaVersion":  "13.0",
+  "writerId":  "1b302u71ew8f5vewvb78s7gk1o4z4who"
+}

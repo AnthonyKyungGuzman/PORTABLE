@@ -188,7 +188,7 @@ Then run:
 cd src/
 
 python main.py \
-  --exp_name cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs \ 
+  --exp_name cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs \
   --genesis_log_level WARNING \
   --genesis_vis false \
   --genesis_params cloth_transport_genesis_params_follower_train.yaml \
@@ -214,8 +214,9 @@ python main.py \
 
 ## Evaluation
 
-To perform the evaluation using the weights shared is simple, just run the corresponding formation file: 
+To perform the evaluation using the weights shared is simple, just run the corresponding formation file (square/diamond): 
 
+(we provide the square formation as default)
 
 ```bash
 cd src/
@@ -223,8 +224,8 @@ cd src/
 python main.py \
   --genesis_log_level WARNING \
   --genesis_vis true \
-  --genesis_params cloth_transport_genesis_params.yaml \
-  --rl_params cloth_transport_rl_ppo_continuous_params.yaml \
+  --genesis_params cloth_transport_genesis_params_follower_eval_square.yaml \
+  --rl_params cloth_transport_rl_ppo_continuous_params_eval_square.yaml \
   --use_wandb false \
   --eval \
   --checkpoint 100 \
