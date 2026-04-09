@@ -210,10 +210,10 @@ python main.py \
 If you want to evaluate the formation after you trained the leader and follower by yourself, severals steps must be performed.
 
 You must copy the following configs from the configs folder and paste them in the directory of the follower in the `configs/eval` folder:
-[cloth_transport_genesis_params_follower_eval_diamond.yaml](src/configs/cloth_transport_genesis_params_follower_eval_diamond.yaml)
-[cloth_transport_genesis_params_follower_eval_square.yaml](src/configs/cloth_transport_genesis_params_follower_eval_square.yaml) 
-[cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml](src/configs/cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml) 
-[cloth_transport_rl_ppo_continuous_params_eval_square.yaml](src/configs/cloth_transport_rl_ppo_continuous_params_eval_square.yaml)
+- [cloth_transport_genesis_params_follower_eval_diamond.yaml](src/configs/cloth_transport_genesis_params_follower_eval_diamond.yaml)
+- [cloth_transport_genesis_params_follower_eval_square.yaml](src/configs/cloth_transport_genesis_params_follower_eval_square.yaml) 
+- [cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml](src/configs/cloth_transport_rl_ppo_continuous_params_eval_diamond.yaml) 
+- [cloth_transport_rl_ppo_continuous_params_eval_square.yaml](src/configs/cloth_transport_rl_ppo_continuous_params_eval_square.yaml)
 
 To execute the desired formation just replace the name of the file in the parameters for the one of your choosing and add the directory of the followers:
 - --genesis_params
