@@ -1,0 +1,86 @@
+rl:
+  algorithm: "PPO" 
+  train_func: "DefaultTrain"
+  eval_func: "DefaultEval"
+
+  n_actions: 2                           # Number of actions per agent
+  n_states: 13                           # Number of states per agent
+  n_agents: 4                            # Number of agents per environment to be controlled by RL
+  n_env: 1000                            # Number of environments for training 
+  n_env_eval: 1                          # Number of environments for evaluation
+  max_steps_per_episode: 1000             # Taking into account the amount of skipping frames
+  reward:
+    type: ["target","neighbor"] #["neighbor","obstacles","target"]
+    distances:          #rho parameters from paper
+      safe: 0.7           # m of radius
+      obs: 3.0            # m of allowed distance to get near the obstacle
+      goal: 0.45         # cm to state that the goal is achieved 
+    weights:
+      obs: 25
+      reach_goal: 100
+      goal: 0.5
+      neigh_collision: 25
+      ovlp: 3
+      ovstrch: 5
+    delta:
+      ovlp: 0.7         # cm allowed to get closer
+      ovstrch: 0.3      # cm allowed to get farther
+    zeta:
+      obs: 0.5          # decreasing constant
+
+  action_scaling: 1.0
+
+  scenario_name: "cloth_transport_target"
+  log_frames:  1000               # Total number of frames before it logs again
+ 
+  # Parameters obtained from https://github.com/EduardoSebastianRodriguez/phMARL/tree/main
+  #setup actor network
+  communication_radius: 3.0      # communication radius of the agents
+
+  # Setup collector
+  total_frames: 4000000           # total frames for training    4000000
+  frames_per_batch: 1             # Time-length of a batch
+  init_random_frames: 1000         # number of frames for which the policy is ignored before it is called 
+  frame_skipping: False
+  skipping_frames: 5            # number of environment simulation frames to run with the same action
+
+
+  # Setup Loss Module
+  gamma: 0.99                     # gamma value for the discounted reward
+  alpha_init: 5                 # initial alpha, weights the entropy regularization
+  min_alpha: 0.1                  # min alpha, weights the entropy regularization
+  max_alpha: 10.0                 # max alpha, weights the entropy regularization
+  lr_alpha: 1e-4                  # step size alpha adjustment
+  tau: 0.005
+
+  # Setup optimizer
+  lr: 1e-4                        # learning rate for Adam optimizer 1e-4  
+  # Setup replay buffer
+  batch_size: 16384                # batch size 1024
+  max_size: 10000000               # max size of the replay buffer
+
+  # Setup trainer
+  optim_steps_per_batch: 1        # Number of optimization steps per collection of data. 1
+  clip_grad_norm: False            # If True, the gradients will be clipped based on the total norm of the model parameters."
+                                  # If False, all the partial derivatives will be clamped to (-clip_norm, clip_norm).")
+  clip_norm: 1.0                  # clips the gradients for a stable learning 0.1
+  save_trainer_interval: 10000    # How often the trainer should be saved to disk. 10000
+  
+  reward_scaling: 1               #
+
+  # others
+  num_test_episodes: 10           # Number of tests in evaluation
+  evaluation_interval: 10000      # Total number of frames between two testing runs 10000
+
+  # Evaluation
+  num_agents_eval: 4              # Number of agents for evaluation
+  desired_frame: 1900000          # Frame from which restore the actor network for evaluation
+  max_frames_eval: 3000            # Max number of steps for the evaluation run
+  max_steps_per_episode_eval: 3000            # Max number of steps in simulation for the evaluation run
+
+
+  # NN architectures
+  actor_hidden_layers: [256, 256]    # Hidden layers for the actor network
+  critic_hidden_layers: [256, 256]   # Hidden layers for the critic network
+
+  is_discrete: False               # Whether the action space is discrete or continuous

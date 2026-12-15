@@ -1,0 +1,8 @@
+# Origin of each seed's curve (folder under src/logs/ on the training machine; not in the repo).
+# Produced with: main.py --pipeline --n_seeds 5 --seed 993064 (seed k = 993064 + k).
+
+seed0 (seed=993064): leader=2026_09_22_170102-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed0_leader  follower=2026_09_22_171955-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed0 copy
+seed1 (seed=993065): leader=2026_09_22_185856-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed1_leader  follower=2026_09_22_191747-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed1
+seed2 (seed=993066): leader=2026_09_22_205145-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed2_leader  follower=2026_09_22_210954-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed2
+seed3 (seed=993067): leader=2026_09_22_224636-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed3_leader  follower=2026_09_22_230504-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed3
+seed4 (seed=993068): leader=2026_09_23_004146-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed4_leader  follower=2026_09_23_005943-cloth_transport_rl_ppo_rew_formation_neigh_leader-dist-angle-target_obs_seed4

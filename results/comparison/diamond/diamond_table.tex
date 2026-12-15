@@ -1,0 +1,27 @@
+\begin{table}[t]
+\centering
+\caption{Comparison of approaches on the diamond cloth.}
+\label{tab:comparison_diamond}
+\begin{tabular}{lrrrr}
+\toprule
+Metric & MAPPO & Leaders & Leader-Follower & PORTABLE \\
+\midrule
+Trials & 1000 & 1000 & 1000 & 1000 \\
+Number of rovers & 6 & 6 & 6 & 6 \\
+Success rate (\%) & 0 & 0 & 0 & \textbf{37.8} \\
+Min robot distance (m) & 0.426 $\pm$ 0.05499 & 0.3557 $\pm$ 0.02094 & 0.3899 $\pm$ 0.04977 & \textbf{0.4463 $\pm$ 0.057} \\
+Max robot distance (m) & 1.774 $\pm$ 0.3108 & 1.696 $\pm$ 0.1253 & 2.382 $\pm$ 0.6336 & \textbf{1.662 $\pm$ 0.08295} \\
+Min obstacle distance (m) & 0.06698 $\pm$ 0.1733 & \textbf{0.4991 $\pm$ 0.0148} & 0.3062 $\pm$ 0.0197 & $0.244 \pm 0.048$ \\
+Min strain & -0.5815 $\pm$ 0.1121 & \textbf{-0.7534 $\pm$ 0.107} & -0.6071 $\pm$ 0.09483 &{-0.5629 $\pm$ 0.1003} \\
+Max strain & \textbf{6.347 $\pm$ 3.739} & 6.936 $\pm$ 2.238 & 14.45 $\pm$ 3.315 & 9.856 $\pm$ 5.836 \\
+Strain drift (\%) & 5.364 $\pm$ 46.06 & 21.12 $\pm$ 78.27 & 19.12 $\pm$ 75.19 & \textbf{2.365 $\pm$ 22.63} \\
+Overall min robot distance (m) & 0.3537 & 0.352 & 0.353 & \textbf{0.354} \\
+Overall max robot distance (m) & 4.135 & 3.472 & 4.836 & \textbf{2.91} \\
+Overall min strain & -0.9942 & -0.9897 & -0.9744 & \textbf{-0.998} \\
+Overall max strain & 38.32 & \textbf{17.14} & 27.17 & 27.59 \\
+Coordination Control rate (\%) & - & - & - & $85.6\pm6.5$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+

@@ -1,0 +1,26 @@
+\begin{table}[t]
+\centering
+\caption{Comparison of approaches on the square cloth.}
+\label{tab:comparison_square}
+\begin{tabular}{lrrrr}
+\toprule
+Metric & MAPPO & Leaders & Leader-Follower & PORTABLE \\
+\midrule
+Trials & 1000 & 1000 & 1000 & 1000 \\
+Number of rovers & 4 & 4 & 4 & 4 \\
+Success rate (\%) & 0 & 0 & 0 & \textbf{74.7} \\
+Min robot distance (m) & 0.4252 $\pm$ 0.05399 & 0.3558 $\pm$ 0.02175 & 0.3874 $\pm$ 0.04774 & \textbf{0.4477 $\pm$ 0.05823} \\
+Max robot distance (m) & 1.532 $\pm$ 0.2806 & 1.455 $\pm$ 0.1266 & 2.025 $\pm$ 0.5354 & \textbf{1.423 $\pm$ 0.06087} \\
+Min obstacle distance (m) & 0.06758 $\pm$ 0.1804 & \textbf{0.4769 $\pm$ 0.0615} & 0.0527 $\pm$ 0.094 & 0.0259 $\pm$ 0.0567 \\
+Min strain & -0.5849 $\pm$ 0.1158 & \textbf{-0.7464 $\pm$ 0.1065} & -0.6012 $\pm$ 0.09376 & -0.5667 $\pm$ 0.1014 \\
+Max strain & \textbf{6.292 $\pm$ 3.707} & 6.943 $\pm$ 2.278 & 14.39 $\pm$ 3.37 & 9.968 $\pm$ 5.968 \\
+Strain drift (\%) & 12.12 $\pm$ 180.7 & 27.49 $\pm$ 137.9 & 28.03 $\pm$ 256.4 & \textbf{5.977 $\pm$ 99.44} \\
+Overall min robot distance (m) & 0.3506 & 0.3516 & \textbf{0.3527} & 0.3526 \\
+Overall max robot distance (m) & 3.544 & 3.897 & 4.418 & \textbf{2.494} \\
+Overall min strain & -0.9945 & -0.9897 & -0.9744 & \textbf{-0.998} \\
+Overall max strain & 38.32 & \textbf{18.2} & 27.17 & 27.6 \\
+Coordination Control rate (\%) & - & - & - & $43.8\pm3.3$ \\
+\bottomrule
+\end{tabular}
+\\[2pt]\footnotesize{Success rate: printed at the end of each 1,000-episode evaluation run.}
+\end{table}

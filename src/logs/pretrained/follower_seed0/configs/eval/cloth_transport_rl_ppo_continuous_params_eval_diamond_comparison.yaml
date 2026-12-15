@@ -1,0 +1,119 @@
+rl:
+  algorithm: "PPO"
+  train_func: "RL_leader_PPOTrain_w_CoordLayer"
+  eval_func: "RL_leader_PPOEval_Comparison"
+  coordinate: False                     # True = PORTABLE coordination layer ON (only used by RL_leader_PPOEval_Comparison)
+
+  n_actions: 2                            # Number of actions per agent
+  is_discrete: False                     # Whether the action space is discrete or continuous
+  has_rl_leader: True                      # Whether the RL agent is the leader of the formation or not, if False it will be a follower and the reward will be calculated accordingly
+
+  n_states: 13                           # Number of states per agent
+  n_agents: 4                           # Number of agents per environment to be controlled by RL
+  n_agent_id: [0,1,2,3]                         # Number of values to identify each agent (e.g. one-hot encoding) 
+  n_env: 6000                           # Number of environments for training 
+  n_env_eval: 1                          # Number of environments for evaluation
+  max_steps_per_episode: 200             # Taking into account the amount of skipping frames
+  reward:
+    type: ["neighbor_collision", "leader_distance", "formation", "obstacles", "leader_angle", "target_leader"]   #["neighbor","obstacles","target", "smooth_navigation"] # type of reward to use, can be combined
+    distances:          #rho parameters from paper
+      safe: 0.2           # m of radius
+      obs: 3.0            # m of allowed distance to get near the obstacle
+      goal: 0.1         # m to state that the goal is achieved
+      formation_center_far: 1.2 # cm allowed to be away from the formation center 
+      formation_center_near: 0.5 # cm allowed to be near from the formation center after normalizing by the initial distance to the formation center
+      formation_center_threshold: 0.7 # cm distance to the formation center at which the incentive for being near the formation center starts to be applied, used only if the formation_center reward is used
+      leader_near: 0.5 #distance allowed to get near the leader
+      leader_far: 1.2  #distance allowed to be far the leader
+    weights:
+      goal: 0.5
+      reach_goal: 100
+      non_rl_reach_goal: 10  # reward given to the rl agent when a non rl agent reaches the goal and the rl hasn't, used only when there are non rl agents in the environment
+      time_penalty: 0.01
+      smooth_nav: 0.05
+      obs_crash: 25.0
+      obs_unsafe: 1.0
+      obs_near: 0.3          # penalty for being near an obstacle, applied when the distance to the obstacle is less than obs_radius_factor * agent_radius
+      obs_radius_factor: 1.5 # factor to multiply the agent's radius to get the distance at which the near obstacle penalty starts to be applied
+      neigh_near: 0.1        # incentivice for being near a neighbor, applied when the distance to the neighbor is less than neigh_radius_factor * agent_radius
+      neigh_unsafe: 1.0      # penalty for being in an unsafe distance to a neighbor, applied when the distance to the neighbor is less than safe distance or if the neighbor is farther than the communication radius
+      neigh_collision: 25
+      neigh_far: 0.1           # penalty for being too far from a neighbor, applied when the distance to the neighbor is greater than neigh_radius_factor * agent_radius and the neighbor is within the communication radius
+      neigh_radius_factor: 3.5 # factor to multiply the agent's radius to get the distance at which the near neighbor penalty starts to be applied
+      formation_center_near: 0.3 # penalty for being near from the formation center, applied when the distance to the formation center is greater than formation_center_distance
+      formation_center_far: 0.3 # penalty for being very far from the formation center, applied when the distance to the formation center is greater than formation_center_distance_far
+      formation_center_threshold: 0.1 # incentive for being near from the formation center, applied when the distance to the formation center is less than formation_center_threshold
+      leader_angle: 0.2     # penalty for being away from the angle to the leader, applied when the angle to the leader is greater than leader_angle_threshold
+      leader_far_near: 0.3       #penalty for being away the leader
+      leader_threshold: 0.1      #incentive for being near the leader
+      ovlp: 3
+      ovstrch: 5
+    delta:
+      ovlp: 0.7         # cm allowed to get closer
+      ovstrch: 0.3      # cm allowed to get farther
+      leader_angle: 0.2 # radians allowed to get away from the angle to the leader
+    zeta:
+      obs: 0.5          # decreasing constant
+
+  action_scaling: 1.0
+
+  communication_radius: 3.0            # Communication radius between agents
+  scenario_name: "cloth_transport_target_obstacles"
+  log_frames:  5                # Total number of frames before it logs again
+ 
+  # Setup collector
+  num_steps_per_rollout: 25            # Total number of steps to collect before updating the policy
+  total_frames: 50               # max iterations (number of policy updates)
+  frames_per_batch: 1             # Time-length of a batch
+  frame_skipping: False
+  skipping_frames: 5              # number of environment simulation frames to run with the same action
+
+  # Setup Loss Module
+  num_learning_epochs: 10          # number of epochs to update the policy with each batch of data
+  num_mini_batches: 5             # mini batch size = num_envs * num_steps / num_mini_batches
+    
+  # Setup optimizer
+  lr: 1e-4                        # learning rate for Adam optimizer 1e-4 
+  value_loss_coef: 1.0
+  clip_param: 0.2
+  use_clipped_value_loss: true
+  schedule: "adaptive"            # adaptive, fixed    Adapts the learning rate based on the KL divergence between the new and old policies. 
+                                  # If the KL divergence is too high, the learning rate is reduced to prevent large policy updates. 
+                                  # If the KL divergence is too low, the learning rate is increased to encourage more exploration.  
+
+  # Surrogate loss
+  desired_kl: 0.01
+  entropy_coef: 0.004
+  gamma: 0.99                     # gamma value for the discounted reward
+  lam: 0.95
+
+  # Setup trainer
+  clip_grad_norm: True            # If True, the gradients will be clipped based on the total norm of the model parameters."
+  max_grad_norm: 1.0
+  save_trainer_interval: 25      # How often the trainer should be saved to disk. Every 100 iterations of the training loop.
+
+  #Actor
+  init_noise_std: 1.0              # Initial standard deviation for the action noise (if using a stochastic policy)
+  init_at_random_ep_len: True     # Whether to initialize the episode length randomly for each episode, which can help with exploration and prevent overfitting to a specific episode length.
+  
+  reward_scaling: 1               #
+
+  # others
+  num_test_episodes: 1000           # Number of tests in evaluation
+  evaluation_interval: 10         # Total number of iterations between two testing runs
+
+  # Evaluation
+  num_agents_eval: 6              # Number of agents per environment to be controlled by RL for evaluation
+  n_agent_id_eval: [0,1,2,3,4,5]                         # Number of values to identify each agent (e.g. one-hot encoding) 
+  max_steps_per_episode_eval: 300  # Max number of steps in simulation for the evaluation run used inside the simulation environment and for the evaluation clock 
+
+  # NN architectures
+  actor_hidden_layers: [128, 128]    # Hidden layers for the actor network
+  critic_hidden_layers: [128, 128]   # Hidden layers for the critic network
+
+  
+
+
+    
+    
+  
