@@ -858,3 +858,24 @@ Example output:
 ``` 
 
 
+## Citation
+If you find our papers/code useful for your research, please cite our work as follows.
+A. K. Guzman-Leguel, R. Aragüés and C. Sagüés, "PORTABLE: Navigation and Transport of Deformable Objects Through Reinforcement Learning," in IEEE Access, vol. 14, pp. 184912-184926, 2026, doi: 10.1109/ACCESS.2026.3756245.
+
+
+```bash
+@ARTICLE{11806596,
+  author={Guzman-Leguel, Anthony K. and Aragüés, Rosario and Sagüés, Carlos},
+  journal={IEEE Access}, 
+  title={PORTABLE: Navigation and Transport of Deformable Objects Through Reinforcement Learning}, 
+  year={2026},
+  volume={14},
+  number={},
+  pages={184912-184926},
+  keywords={Robots;Distance measurement;Strain;Modeling;Training;Protocols;Deformable objects;multi-agent systems;navigation;reinforcement learning;transport},
+  doi={10.1109/ACCESS.2026.3756245}}
+
+```
+
+## Acknowledgements
+This work was supported via projects PID2024-159279OB-I00 funded by MICIU/AEI/10.13039/501100011033 and by ERDF/EU, by project REMAIN S1/1.1/E0111 (Interreg Sudoe Programme, ERDF), via project DGA T77_26R (Gobierno de Aragón), and by SECIHTI, Mexico (grant 2020415).
